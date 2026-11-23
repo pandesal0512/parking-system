@@ -11,7 +11,7 @@ import com.mabini.parking.common.enums.ReservationStatus;
 import com.mabini.parking.common.enums.VehicleStatus;
 import com.mabini.parking.common.enums.VehicleType;
 import com.mabini.parking.common.exception.ApiException;
-import com.mabini.parking.config.AppProperties;
+import com.mabini.parking.settings.RuntimeSettings;
 import com.mabini.parking.gate.dto.GateRequest;
 import com.mabini.parking.gate.dto.GateResult;
 import com.mabini.parking.gate.dto.OverrideRequest;
@@ -33,7 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The gate decision. Today a staff member triggers it from the gate simulator; a camera device
@@ -53,13 +56,13 @@ public class GateService {
     private final ReservationRepository reservations;
     private final ParkingCapacityRepository capacities;
     private final AreaResolver areaResolver;
-    private final AppProperties props;
+    private final RuntimeSettings props;
     private final PenaltyService penaltyService;
     private final Clock clock;
 
     public GateService(VehicleRepository vehicles, AccessLogRepository logs, DeniedAttemptRepository denied,
                        ReservationRepository reservations, ParkingCapacityRepository capacities,
-                       AreaResolver areaResolver, AppProperties props, PenaltyService penaltyService, Clock clock) {
+                       AreaResolver areaResolver, RuntimeSettings props, PenaltyService penaltyService, Clock clock) {
         this.vehicles = vehicles;
         this.logs = logs;
         this.denied = denied;
@@ -85,13 +88,25 @@ public class GateService {
                 : leave(identifier, now);
     }
 
+    private static String shorten(String text) {
+        return text.length() <= 30 ? text : text.substring(0, 30);
+    }
+
     private GateResult enter(Long staffId, String identifier, LocalDateTime now) {
         Vehicle vehicle = vehicles.findByIdentifier(identifier).orElse(null);
         if (vehicle == null) {
             return deny(staffId, identifier, null, null, DenyReason.UNREGISTERED,
                     "This plate is not registered.", now);
         }
+        return admit(staffId, identifier, vehicle, now);
+    }
 
+    /* ------------------------- the gate hardware: plate + RFID tag ------------------------- */
+
+    /**
+     * The entry checks once the vehicle is known (found by its plate, or by its tag and plate).
+     */
+    private GateResult admit(Long staffId, String identifier, Vehicle vehicle, LocalDateTime now) {
         User owner = vehicle.getOwner();
         VehicleType type = vehicle.getVehicleType();
         String ownerName = owner.getFullName();
@@ -135,6 +150,88 @@ public class GateService {
         return new GateResult(true, null,
                 "Entry recorded. The reservation ends " + reservation.getEndTime().format(FRIENDLY) + ".",
                 Direction.IN, identifier, ownerName, type);
+    }
+
+    /**
+     * What the gate hardware sends: the plate the camera read and/or the RFID tag the reader read.
+     * <p>
+     * Entry: with app.gate.require-both (the default) both are needed and they must belong to the same registered
+     * vehicle. With require-both off, either one is enough (a tag and a plate that disagree are still refused).
+     * Exit: either one is enough, so a vehicle is never trapped inside by a misread.
+     */
+    @Transactional
+    public GateResult verifyDevice(String rawPlate, String rawTag, Direction direction) {
+        String plate = Identifiers.normalize(rawPlate);
+        String tag = Identifiers.normalizeTag(rawTag);
+        if (plate.isEmpty() && tag.isEmpty()) {
+            throw ApiException.badRequest("NOTHING_READ", "Send the plate, the RFID tag, or both.");
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        return direction == Direction.IN ? enterByDevice(plate, tag, now) : leaveByDevice(plate, tag, now);
+    }
+
+    private GateResult enterByDevice(String plate, String tag, LocalDateTime now) {
+        String shown = !plate.isEmpty() ? plate : shorten("TAG " + tag);
+        Vehicle byPlate = plate.isEmpty() ? null : vehicles.findByIdentifier(plate).orElse(null);
+        Vehicle byTag = tag.isEmpty() ? null : vehicles.findByRfidTag(tag).orElse(null);
+
+        if (props.gate().requireBoth() && (plate.isEmpty() || tag.isEmpty())) {
+            return deny(null, shown, null, null, DenyReason.INCOMPLETE_ID, plate.isEmpty()
+                    ? "The plate could not be read. The plate and the RFID tag are both needed."
+                    : "No RFID tag was read. The plate and the RFID tag are both needed.", now);
+        }
+        if (!tag.isEmpty() && byTag == null) {
+            return deny(null, shown, null, null, DenyReason.UNKNOWN_TAG, "This RFID tag is not registered.", now);
+        }
+        if (byTag != null && !plate.isEmpty()) {
+            boolean samePlate = byPlate != null && byPlate.getId().equals(byTag.getId());
+            // With require-both a plate that is not the tag's plate is refused. With either-one, an unreadable or
+            // unregistered plate is forgiven when the tag is good, but a plate of ANOTHER vehicle never is.
+            if (!samePlate && (props.gate().requireBoth() || byPlate != null)) {
+                return deny(null, shown, byTag.getOwner().getFullName(), byTag.getVehicleType(), DenyReason.TAG_MISMATCH,
+                        "The plate and the RFID tag do not belong to the same vehicle.", now);
+            }
+        }
+        Vehicle vehicle = byTag != null ? byTag : byPlate;
+        if (vehicle == null) {
+            return deny(null, shown, null, null, DenyReason.UNREGISTERED, "This plate is not registered.", now);
+        }
+        return admit(null, vehicle.getIdentifier(), vehicle, now);
+    }
+
+    private GateResult leaveByDevice(String plate, String tag, LocalDateTime now) {
+        String fromTag = tag.isEmpty() ? null : vehicles.findByRfidTag(tag).map(Vehicle::getIdentifier).orElse(null);
+        // Whichever of the two matches a vehicle that is inside closes that visit.
+        for (String candidate : new String[]{fromTag, plate}) {
+            if (candidate != null && !candidate.isEmpty()
+                    && logs.findFirstByIdentifierReadAndExitTimeIsNullOrderByEntryTimeDesc(candidate).isPresent()) {
+                return leave(candidate, now);
+            }
+        }
+        String any = fromTag != null ? fromTag : (!plate.isEmpty() ? plate : shorten("TAG " + tag));
+        return leave(any, now);
+    }
+
+    /**
+     * The plates the gate would let in RIGHT NOW: the vehicle is approved, the owner is active and not suspended,
+     * the vehicle is not already inside, and it has a reservation that is valid at this moment. It applies the same
+     * checks as enter(), without recording anything, so a gate controller can keep a copy of the list.
+     */
+    @Transactional(readOnly = true)
+    public List<String> allowedPlatesNow() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int grace = props.reservation().graceMinutes();
+        Set<String> plates = new TreeSet<>();
+        for (Reservation r : reservations.findAllUsableNow(ReservationStatus.ACTIVE, now.plusMinutes(grace), now)) {
+            Vehicle vehicle = r.getVehicle();
+            User owner = vehicle.getOwner();
+            boolean suspended = owner.getSuspendedUntil() != null && owner.getSuspendedUntil().isAfter(now);
+            if (vehicle.getStatus() == VehicleStatus.APPROVED && owner.isActive() && !suspended
+                    && !logs.existsByVehicleIdAndExitTimeIsNull(vehicle.getId())) {
+                plates.add(vehicle.getIdentifier());
+            }
+        }
+        return new ArrayList<>(plates);
     }
 
     private GateResult leave(String identifier, LocalDateTime now) {

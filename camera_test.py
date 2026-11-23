@@ -1,45 +1,68 @@
 """
-Camera + plate reading test.
+Camera + plate reading test for the ESP32-S3 camera board.
 
-Opens the webcam in a window. Hold a toy car with its plate facing the camera,
-press SPACE to read the plate, press Q to quit.
+The gate board serves a picture at  http://<board address>/capture . This script fetches it, saves it as
+capture.jpg (so you can open it and check the aim, light and focus), and reads the plate from it.
+Hold a toy car with its plate facing the camera, then press Enter. Type q + Enter to quit.
 
-Setup (once):   pip install opencv-python easyocr
-Run:            python camera_test.py
+Setup (once):   pip install easyocr
+Run:            python camera_test.py http://192.168.1.50
+                python camera_test.py http://192.168.1.50 --token YOUR_READER_TOKEN     (when READER_TOKEN is set on the board)
+                python camera_test.py --file photo.jpg                                  (read a picture you already have)
+The board prints its address on the Serial Monitor when it connects to Wi-Fi.
 """
-import cv2
-import easyocr
+import argparse
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
-reader = easyocr.Reader(["en"], gpu=False)   # loads the OCR model once (first run downloads it)
 
-cam = cv2.VideoCapture(0, cv2.CAP_DSHOW)     # 0 = first camera (the webcam)
-cam.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+def fetch(base, token):
+    url = base.rstrip("/") + "/capture"
+    if token:
+        url += "?" + urllib.parse.urlencode({"token": token})
+    with urllib.request.urlopen(url, timeout=10) as response:
+        return response.read()
 
-if not cam.isOpened():
-    raise SystemExit("Camera not found. Close other apps that use it (Zoom, Camera app, browser) and try again.")
 
-text_on_screen = ""
+def read_plate(reader, image):
+    results = reader.readtext(image)  # easyocr accepts the JPEG bytes directly
+    return " ".join(r[1] for r in results) or "(nothing read)"
 
-while True:
-    ok, frame = cam.read()
-    if not ok:
-        break
 
-    display = frame.copy()                  # the text is drawn on this copy only
-    cv2.putText(display, text_on_screen, (20, 50),
-                cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 3)
-    cv2.putText(display, "SPACE = read plate   Q = quit", (20, 700),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-    cv2.imshow("Gate camera", display)
+def main():
+    parser = argparse.ArgumentParser(description="Fetch a picture from the ESP32-S3 camera and read the plate.")
+    parser.add_argument("board", nargs="?", help="the board's address, for example http://192.168.1.50")
+    parser.add_argument("--token", default="", help="the READER_TOKEN of the board, if it has one")
+    parser.add_argument("--file", help="read this picture instead of asking the board")
+    args = parser.parse_args()
+    if not args.board and not args.file:
+        sys.exit("Give the board's address (http://192.168.1.50) or --file photo.jpg")
 
-    key = cv2.waitKey(1) & 0xFF
-    if key == ord("q"):
-        break
-    if key == ord(" "):
-        results = reader.readtext(frame)    # OCR reads the clean frame, without the overlay
-        text_on_screen = " ".join(r[1] for r in results) or "(nothing read)"
-        print("Read:", text_on_screen)
+    import easyocr
+    print("Loading the plate reader (the first run downloads its model)...", flush=True)
+    reader = easyocr.Reader(["en"], gpu=False)
 
-cam.release()
-cv2.destroyAllWindows()
+    while True:
+        try:
+            if args.file:
+                with open(args.file, "rb") as f:
+                    image = f.read()
+            else:
+                image = fetch(args.board, args.token)
+        except (urllib.error.URLError, OSError) as error:
+            print("Could not get a picture:", error)
+            image = None
+        if image:
+            with open("capture.jpg", "wb") as f:
+                f.write(image)
+            print("Saved capture.jpg   Read:", read_plate(reader, image))
+        if args.file:
+            break
+        if input("Enter = take another picture, q = quit: ").strip().lower() == "q":
+            break
+
+
+if __name__ == "__main__":
+    main()

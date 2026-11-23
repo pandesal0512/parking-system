@@ -8,5 +8,8 @@ public enum DenyReason {
     ACCOUNT_SUSPENDED,
     ALREADY_INSIDE,
     NO_RESERVATION,
-    LOT_FULL
+    LOT_FULL,
+    INCOMPLETE_ID,
+    UNKNOWN_TAG,
+    TAG_MISMATCH
 }

@@ -19,6 +19,7 @@ public record VehicleResponse(
         String make,
         String model,
         String color,
+        String rfidTag,
         VehicleStatus status,
         LocalDateTime reviewedAt,
         LocalDateTime createdAt) {
@@ -35,6 +36,7 @@ public record VehicleResponse(
                 v.getMake(),
                 v.getModel(),
                 v.getColor(),
+                v.getRfidTag(),
                 v.getStatus(),
                 v.getReviewedAt(),
                 v.getCreatedAt());

@@ -1,5 +1,6 @@
 package com.mabini.parking.auth.dto;
 
+import com.mabini.parking.common.enums.Department;
 import com.mabini.parking.common.enums.UserType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,12 +24,15 @@ public record RegisterRequest(
         String fullName,
 
         @NotBlank(message = "Password is required.")
-        @Size(min = 8, max = 72, message = "Password must be 8-72 characters.")
+        @Size(min = 10, max = 72, message = "Password must be 10-72 characters.")
         String password,
 
         @NotNull(message = "User type is required (STUDENT, FACULTY or PERSONNEL).")
         UserType userType,
 
         @Size(max = 30, message = "School ID must be at most 30 characters.")
-        String schoolId) {
+        String schoolId,
+
+        /** Required for students and faculty, ignored for personnel. */
+        Department department) {
 }

@@ -75,6 +75,24 @@ class DeviceApiTest {
         return token(username, PASSWORD);
     }
 
+    /**
+     * Vehicles are approved by the super admin. This makes that account once and signs it in.
+     */
+    private String approver() throws Exception {
+        if (users.findByUsername("veh.approver").isEmpty()) {
+            User a = new User();
+            a.setUsername("veh.approver");
+            a.setFullName("Vehicle Approver");
+            a.setPasswordHash(encoder.encode(PASSWORD));
+            a.setRole(Role.SUPER_ADMIN);
+            a.setActive(true);
+            a.setMustChangePassword(false);
+            a.setCreatedAt(LocalDateTime.now(clock));
+            users.save(a);
+        }
+        return token("veh.approver", PASSWORD);
+    }
+
     @Test
     void deviceEndpointsNeedTheDeviceKey() throws Exception {
         String body = gateBody("gate-entry", "ABC1234", "IN");
@@ -102,7 +120,7 @@ class DeviceApiTest {
     void validationErrorsAreClear() throws Exception {
         send(post("/api/device/gate"), null, KEY, """
                 {"deviceId":"gate-entry","identifier":"","direction":"IN"}
-                """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.identifier").exists());
+                """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOTHING_READ"));
         send(post("/api/device/gate"), null, KEY, """
                 {"identifier":"ABC1234","direction":"IN"}
                 """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.deviceId").exists());
@@ -123,7 +141,7 @@ class DeviceApiTest {
 
         // Register, approve and reserve a vehicle through the normal API.
         send(post("/api/auth/register"), null, null, """
-                {"username":"dev.user1","fullName":"Device User","password":"%s","userType":"STUDENT"}
+                {"username":"dev.user1","fullName":"Device User","password":"%s","userType":"STUDENT","department":"CCS","schoolId":"SID-DEV1"}
                 """.formatted(PASSWORD)).andExpect(status().isCreated());
         String user = token("dev.user1", PASSWORD);
         String vehicle = send(post("/api/vehicles/me"), user, null, """
@@ -135,7 +153,7 @@ class DeviceApiTest {
         send(post("/api/device/gate"), null, KEY, gateBody("gate-entry", "dev-0001", "IN"))
                 .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("VEHICLE_NOT_APPROVED"));
 
-        send(post("/api/manager/vehicles/" + vehicleId + "/approve"), mgr, null, null).andExpect(status().isOk());
+        send(post("/api/manager/vehicles/" + vehicleId + "/approve"), approver(), null, null).andExpect(status().isOk());
 
         // Approved but no reservation.
         send(post("/api/device/gate"), null, KEY, gateBody("gate-entry", "DEV0001", "IN"))
@@ -143,8 +161,14 @@ class DeviceApiTest {
 
         LocalDateTime start = LocalDateTime.now(clock).plusMinutes(1);
         send(post("/api/reservations"), user, null, """
-                {"start":"%s","end":"%s"}
+                {"start":"%s","end":"%s","reason":"test"}
                 """.formatted(start, start.plusHours(2))).andExpect(status().isCreated());
+
+        // The list of plates the gate would let in right now now includes it (key needed, nothing else can read it).
+        send(get("/api/device/allowed-plates"), null, null, null).andExpect(status().isUnauthorized());
+        send(get("/api/device/allowed-plates"), mgr, null, null).andExpect(status().isUnauthorized());
+        send(get("/api/device/allowed-plates"), null, KEY, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plates").value(hasItem("DEV0001")));
 
         // The plate is cleaned the same way as on the manual page (spaces, dashes, lower case).
         send(post("/api/device/gate"), null, KEY, gateBody("gate-entry", "dev-0001", "IN"))
@@ -153,6 +177,10 @@ class DeviceApiTest {
         // Already inside.
         send(post("/api/device/gate"), null, KEY, gateBody("gate-entry", "DEV0001", "IN"))
                 .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("ALREADY_INSIDE"));
+
+        // Once it is inside, it is no longer on the list of plates allowed in.
+        send(get("/api/device/allowed-plates"), null, KEY, null)
+                .andExpect(jsonPath("$.plates[?(@=='DEV0001')]").isEmpty());
 
         // Staff see the hardware entry in the logs, and the vehicle inside.
         send(get("/api/manager/gate/inside"), mgr, null, null)

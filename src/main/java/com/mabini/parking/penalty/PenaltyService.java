@@ -1,9 +1,11 @@
 package com.mabini.parking.penalty;
 
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.common.enums.PenaltyType;
 import com.mabini.parking.common.enums.ReservationStatus;
+import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.common.exception.ApiException;
-import com.mabini.parking.config.AppProperties;
+import com.mabini.parking.settings.RuntimeSettings;
 import com.mabini.parking.log.AccessLog;
 import com.mabini.parking.log.AccessLogRepository;
 import com.mabini.parking.penalty.dto.CheckResult;
@@ -45,11 +47,13 @@ public class PenaltyService {
     private final PenaltyRepository penalties;
     private final ReservationRepository reservations;
     private final AccessLogRepository logs;
-    private final AppProperties props;
+    private final RuntimeSettings props;
+    private final AuditService audit;
     private final Clock clock;
 
     public PenaltyService(UserRepository users, PenaltyRepository penalties, ReservationRepository reservations,
-                          AccessLogRepository logs, AppProperties props, Clock clock) {
+                          AccessLogRepository logs, RuntimeSettings props, Clock clock, AuditService audit) {
+        this.audit = audit;
         this.users = users;
         this.penalties = penalties;
         this.reservations = reservations;
@@ -89,6 +93,13 @@ public class PenaltyService {
         return new CheckResult(noShows, overstays);
     }
 
+    /**
+     * Faculty and personnel are never penalised: no warnings, no suspension, no ban. Only students are.
+     */
+    private static boolean exempt(User user) {
+        return user.getUserType() == UserType.FACULTY || user.getUserType() == UserType.PERSONNEL;
+    }
+
     /** Called by the gate when a vehicle leaves late. Safe to call twice for the same reservation. */
     @Transactional
     public void applyOverstay(Reservation reservation, LocalDateTime now) {
@@ -96,6 +107,9 @@ public class PenaltyService {
             return;
         }
         User user = reservation.getUser();
+        if (exempt(user)) {
+            return;
+        }
         LocalDateTime until = now.plusDays(props.penalty().overstaySuspensionDays());
         if (user.getSuspendedUntil() == null || user.getSuspendedUntil().isBefore(until)) {
             user.setSuspendedUntil(until);
@@ -113,6 +127,9 @@ public class PenaltyService {
             return;
         }
         User user = reservation.getUser();
+        if (exempt(user)) {
+            return;   // the reservation is still marked NO_SHOW, but the person gets no warning
+        }
         int warnings = user.getWarningCount() + 1;
         user.setWarningCount(warnings);
 
@@ -170,6 +187,7 @@ public class PenaltyService {
     /** Appeals and mistakes: removes warnings, the suspension and the ban. The history stays. */
     @Transactional
     public void clearPenalties(Long userId) {
+        audit.record("PENALTIES_CLEARED", "USER", userId, null);
         User user = users.findById(userId)
                 .filter(u -> u.getRole() == com.mabini.parking.common.enums.Role.USER)
                 .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Account not found."));

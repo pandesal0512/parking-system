@@ -14,6 +14,10 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
 
     boolean existsByIdentifier(String identifier);
 
+    Optional<Vehicle> findByRfidTag(String rfidTag);
+
+    boolean existsByRfidTagAndIdNot(String rfidTag, Long id);
+
     List<Vehicle> findAllByOrderByCreatedAtDesc();
 
     List<Vehicle> findByStatusOrderByCreatedAtDesc(VehicleStatus status);

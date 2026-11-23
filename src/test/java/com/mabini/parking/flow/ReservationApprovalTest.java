@@ -55,7 +55,7 @@ class ReservationApprovalTest {
     }
 
     private String registerUser(String username) throws Exception {
-        String body = "{\"username\":\"%s\",\"fullName\":\"Appr %s\",\"password\":\"%s\",\"userType\":\"FACULTY\"}"
+        String body = "{\"username\":\"%s\",\"fullName\":\"Appr %s\",\"password\":\"%s\",\"userType\":\"FACULTY\",\"department\":\"EDUC\"}"
                 .formatted(username, username, PASSWORD);
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
@@ -75,6 +75,24 @@ class ReservationApprovalTest {
         return login(username);
     }
 
+    /**
+     * Vehicles are approved by the super admin. This makes that account once and signs it in.
+     */
+    private String approver() throws Exception {
+        if (users.findByUsername("veh.approver").isEmpty()) {
+            User a = new User();
+            a.setUsername("veh.approver");
+            a.setFullName("Vehicle Approver");
+            a.setPasswordHash(encoder.encode(PASSWORD));
+            a.setRole(Role.SUPER_ADMIN);
+            a.setActive(true);
+            a.setMustChangePassword(false);
+            a.setCreatedAt(LocalDateTime.now(clock));
+            users.save(a);
+        }
+        return login("veh.approver");
+    }
+
     /** A user whose motorcycle is registered and approved. */
     private String userWithApprovedVehicle(String username, String plate, String manager) throws Exception {
         String token = registerUser(username);
@@ -82,7 +100,7 @@ class ReservationApprovalTest {
         String response = send(post("/api/vehicles/me"), token, body)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = objectMapper.readTree(response).get("id").asLong();
-        send(post("/api/manager/vehicles/" + id + "/approve"), manager, null).andExpect(status().isOk());
+        send(post("/api/manager/vehicles/" + id + "/approve"), approver(), null).andExpect(status().isOk());
         return token;
     }
 

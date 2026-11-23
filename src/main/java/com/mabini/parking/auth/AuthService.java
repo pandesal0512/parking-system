@@ -4,7 +4,9 @@ import com.mabini.parking.auth.dto.ChangePasswordRequest;
 import com.mabini.parking.auth.dto.LoginRequest;
 import com.mabini.parking.auth.dto.LoginResponse;
 import com.mabini.parking.auth.dto.RegisterRequest;
+import com.mabini.parking.common.enums.Department;
 import com.mabini.parking.common.enums.Role;
+import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.common.exception.ApiException;
 import com.mabini.parking.config.AppProperties;
 import com.mabini.parking.user.User;
@@ -43,10 +45,27 @@ public class AuthService {
     }
 
     @Transactional
+    private static void requireStrongPassword(String password) {
+        String problem = PasswordPolicy.problem(password);
+        if (problem != null) {
+            throw ApiException.badRequest("WEAK_PASSWORD", problem);
+        }
+    }
+
     public UserResponse register(RegisterRequest request) {
+        requireStrongPassword(request.password());
         String username = normalize(request.username());
         if (users.existsByUsername(username)) {
             throw ApiException.conflict("USERNAME_TAKEN", "That username is already taken.");
+        }
+
+        // Students and faculty belong to a department (course). Personnel have none.
+        Department department = null;
+        if (request.userType() != UserType.PERSONNEL) {
+            if (request.department() == null) {
+                throw ApiException.badRequest("DEPARTMENT_REQUIRED", "Choose your department.");
+            }
+            department = request.department();
         }
 
         User user = new User();
@@ -54,7 +73,15 @@ public class AuthService {
         user.setFullName(request.fullName().trim());
         user.setPasswordHash(encoder.encode(request.password()));
         user.setUserType(request.userType());
-        user.setSchoolId(blankToNull(request.schoolId()));
+        String schoolId = blankToNull(request.schoolId());
+        if (request.userType() == UserType.STUDENT && schoolId == null) {
+            throw ApiException.badRequest("SCHOOL_ID_REQUIRED", "Enter your School ID.");
+        }
+        if (request.userType() == UserType.PERSONNEL) {
+            schoolId = null;
+        }
+        user.setSchoolId(schoolId);
+        user.setDepartment(department);
         user.setRole(Role.USER); // always. The role never comes from the request.
         user.setActive(true);
         user.setCreatedAt(LocalDateTime.now(clock));
@@ -116,6 +143,7 @@ public class AuthService {
 
     @Transactional
     public void changePassword(Long userId, ChangePasswordRequest request) {
+        requireStrongPassword(request.newPassword());
         User user = users.findById(userId)
                 .orElseThrow(() -> ApiException.unauthorized("UNAUTHORIZED", "Authentication is required."));
 

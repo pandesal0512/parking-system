@@ -4,6 +4,7 @@ import com.mabini.parking.common.enums.ParkingArea;
 import com.mabini.parking.common.enums.PenaltyType;
 import com.mabini.parking.common.enums.ReservationStatus;
 import com.mabini.parking.common.enums.Role;
+import com.mabini.parking.common.enums.Department;
 import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.common.enums.VehicleStatus;
 import com.mabini.parking.common.enums.VehicleType;
@@ -141,6 +142,9 @@ public class DemoDataSeeder implements ApplicationRunner {
         u.setPasswordHash(encoder.encode(DEMO_PASSWORD));
         u.setRole(role);
         u.setUserType(type);
+        if (type == UserType.STUDENT || type == UserType.FACULTY) {
+            u.setDepartment(Department.values()[Math.abs(username.hashCode()) % Department.values().length]);
+        }
         u.setActive(true);
         u.setMustChangePassword(false);
         u.setCreatedAt(now);

@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 public final class Identifiers {
 
     private static final Pattern VALID = Pattern.compile("^[A-Z0-9]{2,12}$");
+    private static final Pattern TAG = Pattern.compile("^[0-9A-F]{4,32}$");
 
     private Identifiers() {
     }
@@ -19,6 +20,20 @@ public final class Identifiers {
             return "";
         }
         return raw.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s-]", "");
+    }
+
+    /**
+     * An RFID tag id is written many ways too ("04:a3:b2:c1", "04 A3 B2 C1"). Stored as uppercase hex with no separators.
+     */
+    public static String normalizeTag(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s:-]", "");
+    }
+
+    public static boolean isValidTag(String normalizedTag) {
+        return normalizedTag != null && TAG.matcher(normalizedTag).matches();
     }
 
     public static boolean isValid(String normalized) {
