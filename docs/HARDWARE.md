@@ -113,43 +113,7 @@ entry; it does not move the servo.** For now security lifts the barrier by hand.
 servo to open for manual entries too, the backend can add a "pending open" command that the ESP32 checks with
 each heartbeat. Ask for it if needed.
 
-## 6. One ESP32 with the webcam (the setup we use)
-
-We have one ESP32 and two webcams (entrance and exit). The webcams read the plates, and the ESP32 is the gate
-controller: it asks the backend and moves the barrier.
-
-```
-webcam IN  ─┐
-            ├─► tools/plate_gate.py (reads plates) ──USB──► ESP32 ──Wi-Fi──► backend
-webcam OUT ─┘                                                  │
-                                                  servo barrier, LEDs, buzzer
-```
-
-1. Open `esp32/gate_controller/gate_controller.ino` in the Arduino IDE. Install the libraries **ArduinoJson**
-   (version 7) and **ESP32Servo**. Fill in the Wi-Fi name and password, the laptop's address (`BACKEND`) and the device
-   key, then change the pin numbers to match the wiring. Upload it.
-2. On the laptop, install the USB serial library once: `pip install pyserial` (in the same Python 3.12 environment
-   as the camera libraries).
-3. Find the ESP32's port: Windows Device Manager > Ports (COM & LPT), for example `COM5`.
-4. Start the backend with `DEVICE_API_KEY` set to the same key as in the sketch.
-5. Run `python tools/plate_gate.py --esp32 COM5`. The device key is not needed on the laptop in this mode.
-
-What happens: the script sends `PLATE,IN,ABC1234` over the cable, the ESP32 asks the backend, then lifts the barrier
-and answers `RESULT,1,message` (or `RESULT,0,message` and the barrier stays closed). The camera window shows the same
-decision. The ESP32 sends its own heartbeat, so the Gate page shows one device, `gate-esp32`, as Online. The two
-webcams are not listed there, because the backend only talks to the ESP32.
-
-There is one barrier by default, so entry and exit both use it. A vehicle in the OUT camera's view is sent as `OUT` and goes through
-the same barrier. If you have a second servo, connect it and set `SERVO_OUT_PIN` in the sketch: exits then lift their own barrier.
-
-Wiring notes (check them with your teammate):
-- Power the servo from 5 V, not the 3.3 V pin, and connect its ground to the ESP32's ground.
-- If the ESP32 resets whenever the servo moves, the servo needs its own supply (shared ground).
-- Opening the serial port restarts the ESP32, so the script waits 2 seconds after connecting.
-- Close the Arduino IDE's Serial Monitor before running the script, because only one program can use the port.
-- Test the ESP32 without the camera: open the Serial Monitor at 115200 baud, type `PLATE,IN,ABC1234` and press Enter.
-
-## 7. Example ESP32 sketch (untested starting point)
+## 6. Example ESP32 sketch (untested starting point)
 
 Arduino IDE, board "ESP32S3 Dev Module". Libraries: **ArduinoJson**, **ESP32Servo**. Pin numbers are placeholders:
 change them to your wiring. This shows only the backend call, the barrier and the LED. Reading the plate
@@ -234,7 +198,7 @@ void loop() {
 }
 ```
 
-## 8. Security notes
+## 7. Security notes
 
 - The device key is a shared secret on a local network. Keep it out of git and out of screenshots.
   Anyone who has it can send plates to the gate endpoint, so treat it like a password.

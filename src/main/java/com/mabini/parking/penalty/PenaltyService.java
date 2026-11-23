@@ -2,7 +2,6 @@ package com.mabini.parking.penalty;
 
 import com.mabini.parking.common.enums.PenaltyType;
 import com.mabini.parking.common.enums.ReservationStatus;
-import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.common.exception.ApiException;
 import com.mabini.parking.config.AppProperties;
 import com.mabini.parking.log.AccessLog;
@@ -97,9 +96,6 @@ public class PenaltyService {
             return;
         }
         User user = reservation.getUser();
-        if (exempt(user)) {
-            return;
-        }
         LocalDateTime until = now.plusDays(props.penalty().overstaySuspensionDays());
         if (user.getSuspendedUntil() == null || user.getSuspendedUntil().isBefore(until)) {
             user.setSuspendedUntil(until);
@@ -117,9 +113,6 @@ public class PenaltyService {
             return;
         }
         User user = reservation.getUser();
-        if (exempt(user)) {
-            return;   // the reservation is still marked NO_SHOW, but the person gets no warning
-        }
         int warnings = user.getWarningCount() + 1;
         user.setWarningCount(warnings);
 
@@ -135,11 +128,6 @@ public class PenaltyService {
             cancelOtherActiveReservations(user, reservation.getId(), now);
         }
         record(user, reservation, PenaltyType.NO_SHOW, now, text);
-    }
-
-    /** Faculty and personnel are never penalised: no warnings, no suspension, no ban. Only students are. */
-    private static boolean exempt(User user) {
-        return user.getUserType() == UserType.FACULTY || user.getUserType() == UserType.PERSONNEL;
     }
 
     /** Frees the spaces held by the user's other active reservations (never the one being punished). */

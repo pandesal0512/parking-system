@@ -71,7 +71,7 @@
         { id: 'vehicle',        label: 'My vehicle',       roles: ['USER'],        render: Pages.vehicle },
         { id: 'reservations',   label: 'Reservations',        roles: ['USER'],        render: Pages.reservations, wide: true },
         { id: 'logbook',        label: 'Log book',         roles: ['USER'],        render: Pages.logbook, wide: true },
-        { id: 'my-penalties',   label: 'Warnings',         roles: ['USER'], userTypes: ['STUDENT'],        render: Pages.myPenalties, wide: true },
+        { id: 'my-penalties',   label: 'Warnings',         roles: ['USER'],        render: Pages.myPenalties, wide: true },
         // Settings is opened from the account menu, not listed in the sidebar.
         { id: 'settings',       label: 'Settings',         roles: ALL,             render: renderSettings, inMenu: false }
     ];
@@ -125,11 +125,11 @@
                 row('Account type', user.userType ? label('userType', user.userType) : 'Staff account'),
                 row('Role', label('role', user.role)),
                 user.schoolId ? row('School ID', user.schoolId) : null,
-                // Parking standing and warnings apply to students only (faculty, personnel and staff are never penalised).
-                user.role === 'USER' && user.userType === 'STUDENT' ? el('div', {},
+                // Parking standing and warnings only make sense for users who park, not for staff.
+                user.role === 'USER' ? el('div', {},
                     el('dt', {}, 'Parking standing'),
                     el('dd', { class: 'status' + (standing.bad ? ' bad' : '') }, standing.text)) : null,
-                user.role === 'USER' && user.userType === 'STUDENT' ? row('Warnings', String(user.warningCount)) : null,
+                user.role === 'USER' ? row('Warnings', String(user.warningCount)) : null,
                 row('Member since', UI.formatDateTime(user.createdAt))));
     }
 
@@ -198,7 +198,7 @@
     function visiblePages() {
         // A temporary password must be changed before anything else.
         if (me.mustChangePassword) return PAGES.filter((p) => p.id === 'settings');
-        return PAGES.filter((p) => p.roles.includes(me.role) && (!p.userTypes || p.userTypes.includes(me.userType)));
+        return PAGES.filter((p) => p.roles.includes(me.role));
     }
 
     function buildMenu() {

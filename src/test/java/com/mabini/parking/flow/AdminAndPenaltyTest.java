@@ -300,29 +300,6 @@ class AdminAndPenaltyTest {
     }
 
     @Test
-    void facultyAndPersonnelNeverGetWarnings() throws Exception {
-        String admin = createStaff("adm.super12", Role.SUPER_ADMIN);
-        String manager = createStaff("mgr.pen12", Role.PARKING_MANAGER);
-        for (UserType type : new UserType[]{UserType.FACULTY, UserType.PERSONNEL}) {
-            String name = "exempt." + type.name().toLowerCase();
-            String user = registerUser(name, type);
-            approvedVehicle(manager, user, "MOTORCYCLE", "EX" + type.name().substring(0, 3) + "01");
-
-            for (int i = 0; i < 4; i++) {
-                doPost("/api/reservations", user, window(10)).andExpect(status().isCreated());
-                advance(admin, 30);              // the reservation ends and nobody came
-                runCheck(admin);
-            }
-            // The reservations are marked NO_SHOW, but there is no warning, no ban and no penalty row.
-            doGet("/api/reservations/me", user).andExpect(jsonPath("$[0].status").value("NO_SHOW"));
-            doGet("/api/users/me", user).andExpect(jsonPath("$.warningCount").value(0))
-                    .andExpect(jsonPath("$.registrationBanned").value(false));
-            doGet("/api/penalties/me", user).andExpect(jsonPath("$.length()").value(0));
-            doPost("/api/reservations", user, window(10)).andExpect(status().isCreated());
-        }
-    }
-
-    @Test
     void aReservationThatWasUsedIsNeverANoShow() throws Exception {
         String admin = createStaff("adm.super6", Role.SUPER_ADMIN);
         String manager = createStaff("mgr.pen6", Role.PARKING_MANAGER);
