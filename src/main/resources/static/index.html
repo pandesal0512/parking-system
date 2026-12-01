@@ -64,6 +64,18 @@
                 </select>
                 <span class="field-error" data-error-for="userType"></span>
             </div>
+            <div class="field" id="reg-department-field" hidden>
+                <label for="reg-department">Course or department</label>
+                <select id="reg-department" name="department">
+                    <option value="">Choose one</option>
+                    <option value="BSCS">BS Computer Science</option>
+                    <option value="BSBA">BS Business Administration</option>
+                    <option value="BSCRIM">BS Criminology</option>
+                    <option value="BSN">BS Nursing</option>
+                    <option value="BSED">Bachelor in Secondary Education</option>
+                </select>
+                <span class="field-error" data-error-for="department"></span>
+            </div>
             <div class="field">
                 <label for="reg-schoolId">School ID (optional)</label>
                 <input id="reg-schoolId" name="schoolId" autocomplete="off">

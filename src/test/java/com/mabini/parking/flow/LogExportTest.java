@@ -54,7 +54,7 @@ class LogExportTest {
     }
 
     private String registerUser(String username) throws Exception {
-        String body = "{\"username\":\"%s\",\"fullName\":\"Appr %s\",\"password\":\"%s\",\"userType\":\"FACULTY\"}"
+        String body = "{\"username\":\"%s\",\"fullName\":\"Appr %s\",\"password\":\"%s\",\"userType\":\"FACULTY\",\"department\":\"BSED\"}"
                 .formatted(username, username, PASSWORD);
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());

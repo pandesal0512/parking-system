@@ -93,7 +93,7 @@ class AdminAndPenaltyTest {
     private String registerUser(String username, UserType type) throws Exception {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"%s","fullName":"Test %s","password":"%s","userType":"%s"}
+                                {"username":"%s","fullName":"Test %s","password":"%s","userType":"%s","department":"BSCS"}
                                 """.formatted(username, username, PASSWORD, type)))
                 .andExpect(status().isCreated());
         return token(username, PASSWORD);

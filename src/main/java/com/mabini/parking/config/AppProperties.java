@@ -46,6 +46,8 @@ public record AppProperties(
      * cancelCutoffMinutes: a user can cancel until this many minutes before the start.
      * maxPerDay: how many reservations one user can make for the same calendar day (stops spamming).
      * autoApprove: true = reservations are approved immediately, false = a manager must approve each one.
+     * closedOnSundays: true = no reservations on Sundays (no classes).
+     * blockHolidays: true = no reservations on the days in the holidays table.
      */
     public record ReservationRules(
             @DefaultValue("10") int maxHours,
@@ -53,7 +55,9 @@ public record AppProperties(
             @DefaultValue("15") int graceMinutes,
             @DefaultValue("60") int cancelCutoffMinutes,
             @DefaultValue("1") int maxPerDay,
-            @DefaultValue("true") boolean autoApprove) {
+            @DefaultValue("false") boolean autoApprove,
+            @DefaultValue("true") boolean blockHolidays,
+            @DefaultValue("true") boolean closedOnSundays) {
     }
 
     /**

@@ -76,6 +76,10 @@
         reservationStatus: { PENDING: 'Waiting for approval', ACTIVE: 'Approved', REJECTED: 'Rejected', EXPIRED: 'Expired',
             COMPLETED: 'Completed', CANCELLED: 'Cancelled', NO_SHOW: 'No show' },
         userType: { STUDENT: 'Student', FACULTY: 'Faculty member', PERSONNEL: 'Personnel' },
+        department: {
+            BSCS: 'BS Computer Science', BSBA: 'BS Business Administration', BSCRIM: 'BS Criminology',
+            BSN: 'BS Nursing', BSED: 'Bachelor in Secondary Education'
+        },
         role: { USER: 'User', PARKING_MANAGER: 'Parking manager', SUPER_ADMIN: 'Super admin' },
         area: { GENERAL: 'General lot', FACULTY: 'Faculty parking' },
         penaltyType: { NO_SHOW: 'No-show warning', OVERSTAY: 'Overstay' },
@@ -210,7 +214,7 @@
 
     window.UI = {
         el, now, setServerTime, formatDateTime, formatDate, formatTime, formatRange, when, toInputValue, toDateInputValue,
-        label, typeOptions, notice, badge, loading, table, field, errorBox, clearErrors, showErrors, busy
+        label, LABELS, typeOptions, notice, badge, loading, table, field, errorBox, clearErrors, showErrors, busy
     };
 
     window.UI.ring = ring;

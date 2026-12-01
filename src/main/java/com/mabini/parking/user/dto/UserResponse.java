@@ -1,5 +1,6 @@
 package com.mabini.parking.user.dto;
 
+import com.mabini.parking.common.enums.Department;
 import com.mabini.parking.common.enums.Role;
 import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.user.User;
@@ -12,6 +13,7 @@ public record UserResponse(
         String username,
         String fullName,
         UserType userType,
+        Department department,
         String schoolId,
         Role role,
         boolean active,
@@ -27,6 +29,7 @@ public record UserResponse(
                 u.getUsername(),
                 u.getFullName(),
                 u.getUserType(),
+                u.getDepartment(),
                 u.getSchoolId(),
                 u.getRole(),
                 u.isActive(),

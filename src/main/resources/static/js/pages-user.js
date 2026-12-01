@@ -133,16 +133,23 @@
         return new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
     }
 
-    function buildRangeCalendar(today, onChange) {
-        const lastDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + MAX_DAYS_AHEAD);
+    const isoDay = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+    /**
+     * opts (optional): daysAhead (how far the calendar reaches), hint (text under it), pickClosed (closed days can
+     * still be tapped, so staff can select them to reopen). Staff use this same calendar on the Closed days page.
+     */
+    function buildRangeCalendar(today, onChange, closed, opts) {
+        const o = opts || {};
+        const lastDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + (o.daysAhead || MAX_DAYS_AHEAD));
         let shown = new Date(today.getFullYear(), today.getMonth(), 1);
         let first = null;
         let last = null;
 
         const title = el('strong', { class: 'cal-title' });
         const grid = el('div', { class: 'cal-grid' });
-        const hint = el('p', { class: 'soft cal-hint' },
-            'Tap a day to reserve it. For several days in a row, tap the first day, then the last day.');
+        const hint = el('p', { class: 'soft cal-hint' }, o.hint ||
+            'Tap a day to reserve it. For several days in a row, tap the first day, then the last day. Holidays (crossed out) cannot be reserved.');
         const prev = el('button', { type: 'button', class: 'btn small quiet', 'aria-label': 'Previous month' }, '\u2039');
         const next = el('button', { type: 'button', class: 'btn small quiet', 'aria-label': 'Next month' }, '\u203A');
         prev.addEventListener('click', () => { shown = new Date(shown.getFullYear(), shown.getMonth() - 1, 1); draw(); });
@@ -179,16 +186,20 @@
             const count = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
             for (let n = 1; n <= count; n++) {
                 const date = new Date(shown.getFullYear(), shown.getMonth(), n);
-                const open = date >= today && date <= lastDay;
+                const sunday = date.getDay() === 0;                       // no classes on Sundays
+                const holiday = sunday ? 'Sunday, no classes' : closed.get(isoDay(date));
+                const open = date >= today && date <= lastDay && !sunday && (o.pickClosed || !holiday);
                 const isEdge = (first && date.getTime() === first.getTime()) || (last && date.getTime() === last.getTime());
                 const inside = first && last && date > first && date < last;
                 const classes = ['cal-day'];
                 if (date.getTime() === today.getTime()) classes.push('today');
+                if (holiday) classes.push('holiday');
                 if (isEdge) classes.push('picked');
                 if (inside) classes.push('in-range');
                 const button = el('button', {
                     type: 'button', class: classes.join(' '),
-                    'aria-label': dayShort(date) + (isEdge ? ', selected' : '')
+                    'aria-label': dayShort(date) + (holiday ? ', holiday: ' + holiday + ', closed' : '') + (isEdge ? ', selected' : ''),
+                    title: holiday ? holiday + ' (no reservations)' : null
                 }, String(n));
                 button.disabled = !open;
                 button.addEventListener('click', () => tap(date));
@@ -204,6 +215,10 @@
             clear() { first = null; last = null; draw(); }
         };
     }
+
+    Pages.rangeCalendar = buildRangeCalendar;
+    Pages.dayShort = dayShort;
+    Pages.isoDay = isoDay;
 
     Pages.reservations = function (me, root) {
         const spacesSlot = el('div', {}, loading());
@@ -240,25 +255,29 @@
                     + '). You can reserve parking once it is approved. ',
                     el('a', { href: '#vehicle' }, 'View my vehicle'), '.'));
             } else {
-                top.replaceChildren(buildForm());
+                let closed = new Map();
+                try {
+                    closed = new Map((await Api.get('/api/holidays')).map((h) => [h.date, h.name]));
+                } catch (err) { /* no list: the server still refuses holidays */ }
+                top.replaceChildren(buildForm(closed));
                 checkAvailability();
             }
             loadList();
         }
 
-        function buildForm() {
+        function buildForm(closed) {
             const now = UI.now();
             const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             const box = errorBox();
             const doneBox = el('div', { class: 'notice', role: 'status', hidden: true });
             const availability = el('p', { class: 'availability', role: 'status' });
-            const cal = buildRangeCalendar(today, () => check());
+            const cal = buildRangeCalendar(today, () => check(), closed);
 
             const form = el('form', { novalidate: true },
                 box,
                 doneBox,
                 el('p', { class: 'soft' }, 'Reserving a space for your ', label('vehicleType', vehicle.vehicleType).toLowerCase(),
-                    ' (', vehicle.identifier, '). One reservation per day, and no approval is needed.'),
+                    ' (', vehicle.identifier, '). One reservation per day. The parking office approves each one, and you can use it at the gate once it is approved.'),
                 cal.element,
                 el('div', { class: 'toolbar' },
                     field('arrive', 'Arrive', 'time', { value: '08:00' }),
@@ -266,10 +285,23 @@
                 availability,
                 el('button', { type: 'submit', class: 'btn' }, 'Reserve parking'));
 
+            // Sundays and closed days stay out of a run of days: they are skipped, not refused.
+            const isClosedDay = (d) => d.getDay() === 0 || closed.has(isoDay(d));
+            const openDays = () => cal.days().filter((d) => !isClosedDay(d));
+            const skippedNote = () => {
+                const skipped = cal.days().filter(isClosedDay);
+                return skipped.length ? ' Closed days left out: ' + skipped.map(dayShort).join(', ') + '.' : '';
+            };
+
             async function check() {
                 const f = form.elements;
-                const days = cal.days();
+                const days = openDays();
                 availability.className = 'availability';
+                if (cal.days().length > 0 && days.length === 0) {
+                    availability.className = 'availability bad';
+                    availability.textContent = 'Those days are closed. Pick another day.';
+                    return;
+                }
                 if (days.length === 0 || !f.arrive.value || !f.leave.value) { availability.textContent = ''; return; }
                 if (f.leave.value <= f.arrive.value) {
                     availability.className = 'availability bad';
@@ -287,8 +319,8 @@
                     }
                     if (full.length === 0) {
                         availability.textContent = days.length === 1
-                            ? 'Space is free on that day.'
-                            : 'Space is free on all ' + days.length + ' days.';
+                            ? 'Space is free on that day.' + skippedNote()
+                            : 'Space is free on all ' + days.length + ' days.' + skippedNote();
                     } else {
                         availability.className = 'availability bad';
                         availability.textContent = 'No space on: ' + full.join(', ') + '.';
@@ -306,9 +338,9 @@
                 event.preventDefault();
                 clearErrors(form, box);
                 doneBox.hidden = true;
-                const days = cal.days();
+                const days = openDays();
                 const f = form.elements;
-                if (days.length === 0) { showErrors(form, box, 'Pick a day on the calendar first.', {}); return; }
+                if (days.length === 0) { showErrors(form, box, 'Pick an open day on the calendar first.', {}); return; }
                 if (!f.arrive.value || !f.leave.value || f.leave.value <= f.arrive.value) {
                     showErrors(form, box, 'Leave must be after Arrive.', {});
                     return;
@@ -317,21 +349,26 @@
                 await busy(button, async () => {
                     const done = [];
                     const failed = [];
+                    let waiting = 0;
                     // One reservation per day, so the one-per-day rule applies to each day separately.
                     for (const day of days) {
                         try {
-                            await Api.post('/api/reservations', {
+                            const made = await Api.post('/api/reservations', {
                                 start: UI.toInputValue(atTime(day, f.arrive.value)),
                                 end: UI.toInputValue(atTime(day, f.leave.value))
                             });
+                            if (made && made.status === 'PENDING') waiting++;
                             done.push(dayShort(day));
                         } catch (err) {
                             failed.push(dayShort(day) + ' (' + err.message + ')');
                         }
                     }
                     if (done.length) {
-                        doneBox.textContent = 'Reserved ' + done.length + (done.length === 1 ? ' day' : ' days') + ': '
-                            + done.join(', ') + '. Show your plate at the gate during these times.';
+                        doneBox.textContent = waiting > 0
+                            ? 'Sent ' + done.length + (done.length === 1 ? ' day' : ' days') + ' for approval: ' + done.join(', ')
+                                + '. The parking office will approve them. Once a day is approved, show your plate at the gate during its times.' + skippedNote()
+                            : 'Reserved ' + done.length + (done.length === 1 ? ' day' : ' days') + ': '
+                                + done.join(', ') + '. Show your plate at the gate during these times.' + skippedNote();
                         doneBox.hidden = false;
                     }
                     if (failed.length) {

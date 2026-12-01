@@ -119,6 +119,50 @@
     /* =====================================================================
        Users (staff)
        ===================================================================== */
+    /** Super admin: approve or reject course and department changes asked for by students and faculty. */
+    Pages.departmentChanges = function (me, root) {
+        root.append(el('h1', {}, 'Department changes'));
+        root.append(el('p', { class: 'soft' },
+            'Students and faculty ask to change their course or department. It changes only when you approve it.'));
+        const listSlot = el('div');
+        root.append(listSlot);
+
+        async function load() {
+            listSlot.replaceChildren(loading());
+            try {
+                const items = await Api.get('/api/admin/department-requests');
+                const rows = items.map((r) => [
+                    el('span', {}, r.fullName, el('br'), el('span', { class: 'soft' }, '@' + r.username)),
+                    r.currentDepartment ? label('department', r.currentDepartment) : 'Not set yet',
+                    label('department', r.requestedDepartment),
+                    UI.formatDateTime(r.createdAt),
+                    el('div', { class: 'actions' },
+                        actionButton('Approve', '', async () => {
+                            try {
+                                await Api.post('/api/admin/department-requests/' + r.id + '/approve');
+                                load();
+                            } catch (err) { window.alert(err.message); }
+                        }),
+                        actionButton('Reject', 'quiet', async () => {
+                            const note = window.prompt('Reject the request from ' + r.fullName
+                                + '? You can give a reason they will see (optional).', '');
+                            if (note === null) return;
+                            try {
+                                await Api.post('/api/admin/department-requests/' + r.id + '/reject',
+                                    { note: note.trim() || null });
+                                load();
+                            } catch (err) { window.alert(err.message); }
+                        }))
+                ]);
+                listSlot.replaceChildren(table(['Name', 'Current', 'Requested', 'Asked on', ''], rows,
+                    'No requests are waiting.'));
+            } catch (err) {
+                listSlot.replaceChildren(notice(err.message, 'error'));
+            }
+        }
+        load();
+    };
+
     Pages.users = function (me, root) {
         root.append(el('h1', {}, 'Users'));
         // Managers can look people up; resetting passwords, deactivating and clearing penalties is for the super admin.
@@ -140,7 +184,9 @@
                 const items = await Api.get('/api/manager/users?q=' + encodeURIComponent(input.value.trim()));
                 const rows = items.map((s) => [
                     el('span', {}, s.user.fullName, el('br'), el('span', { class: 'soft' }, '@' + s.user.username)),
-                    label('userType', s.user.userType),
+                    el('span', {}, label('userType', s.user.userType),
+                        s.user.department ? el('br') : null,
+                        s.user.department ? el('span', { class: 'soft' }, label('department', s.user.department)) : null),
                     s.plate
                         ? el('span', {}, s.plate, el('br'), el('span', { class: 'soft' }, label('vehicleStatus', s.vehicleStatus)))
                         : el('span', { class: 'soft' }, 'No vehicle'),

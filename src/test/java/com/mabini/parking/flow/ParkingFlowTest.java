@@ -73,7 +73,7 @@ class ParkingFlowTest {
 
     private String registerUser(String username) throws Exception {
         String body = """
-                {"username":"%s","fullName":"Flow %s","password":"%s","userType":"FACULTY"}
+                {"username":"%s","fullName":"Flow %s","password":"%s","userType":"FACULTY","department":"BSED"}
                 """.formatted(username, username, PASSWORD);
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());

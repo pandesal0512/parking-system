@@ -130,10 +130,10 @@ def draw(cv2, image, lane, single=False):
 
 
 def open_camera(cv2, source):
-    if isinstance(source, str):            # a phone or IP camera stream
+    if isinstance(source, str):            # a phone or camera stream
         cam = cv2.VideoCapture(source)
         cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # keep the picture current, not seconds old
-    else:                                  # a USB or laptop camera
+    else:                                  # laptop camera
         cam = cv2.VideoCapture(source, cv2.CAP_DSHOW)
         cam.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)

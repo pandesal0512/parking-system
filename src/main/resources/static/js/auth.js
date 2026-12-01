@@ -89,6 +89,17 @@
         }
     });
 
+    // Students and faculty choose a department. Personnel do not.
+    function needsDepartment() {
+        const type = registerForm.elements.userType.value;
+        return type === 'STUDENT' || type === 'FACULTY';
+    }
+    function showDepartment() {
+        $('reg-department-field').hidden = !needsDepartment();
+    }
+    registerForm.elements.userType.addEventListener('change', showDepartment);
+    registerForm.addEventListener('reset', () => setTimeout(showDepartment, 0));
+
     registerForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         clearErrors(registerForm);
@@ -110,6 +121,7 @@
                 fullName: f.fullName.value,
                 password: f.password.value,
                 userType: f.userType.value || null,
+                department: needsDepartment() ? (f.department.value || null) : null,
                 schoolId: f.schoolId.value
             });
             const username = f.username.value.trim();

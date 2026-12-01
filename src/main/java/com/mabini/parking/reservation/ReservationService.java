@@ -9,6 +9,7 @@ import com.mabini.parking.common.enums.VehicleStatus;
 import com.mabini.parking.common.enums.VehicleType;
 import com.mabini.parking.common.exception.ApiException;
 import com.mabini.parking.config.AppProperties;
+import com.mabini.parking.holiday.HolidayService;
 import com.mabini.parking.reservation.dto.AvailabilityResponse;
 import com.mabini.parking.reservation.dto.CreateReservationRequest;
 import com.mabini.parking.reservation.dto.ReservationResponse;
@@ -42,17 +43,19 @@ public class ReservationService {
     private final ParkingCapacityRepository capacities;
     private final AreaResolver areaResolver;
     private final AppProperties props;
+    private final HolidayService holidays;
     private final Clock clock;
 
     public ReservationService(ReservationRepository reservations, VehicleRepository vehicles, UserRepository users,
                               ParkingCapacityRepository capacities, AreaResolver areaResolver,
-                              AppProperties props, Clock clock) {
+                              AppProperties props, HolidayService holidays, Clock clock) {
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.users = users;
         this.capacities = capacities;
         this.areaResolver = areaResolver;
         this.props = props;
+        this.holidays = holidays;
         this.clock = clock;
     }
 
@@ -62,6 +65,8 @@ public class ReservationService {
     public AvailabilityResponse availability(Long userId, VehicleType type, LocalDateTime start, LocalDateTime end) {
         LocalDateTime now = LocalDateTime.now(clock);
         validateWindow(start, end, now);
+        // Closed days (Sundays, holidays, closures) show as unavailable here too, not just when booking.
+        holidays.requireNoHoliday(start, end);
 
         // The area depends on who is asking: faculty see the faculty area, everyone else the general lot.
         User asker = users.findById(userId).orElse(null);
@@ -111,6 +116,9 @@ public class ReservationService {
         if (reservations.countOverlappingForUser(userId, ReservationStatus.OPEN, start, end) > 0) {
             throw ApiException.conflict("ALREADY_RESERVED", "You already have a reservation that overlaps this time.");
         }
+
+        // Sundays and holidays / closed days set by the parking staff are refused before anything else is checked.
+        holidays.requireNoHoliday(start, end);
 
         // The limit is checked while we hold the lock, so two quick clicks can't both slip through.
         int maxPerDay = props.reservation().maxPerDay();

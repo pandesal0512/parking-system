@@ -34,7 +34,7 @@ class AuthFlowTest {
 
     private ResultActions register(String username, String password, String extraJson) throws Exception {
         String body = """
-                {"username":"%s","fullName":"Test Person","password":"%s","userType":"STUDENT"%s}
+                {"username":"%s","fullName":"Test Person","password":"%s","userType":"STUDENT","department":"BSCS"%s}
                 """.formatted(username, password, extraJson);
         return mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body));
     }
@@ -103,6 +103,29 @@ class AuthFlowTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fieldErrors.password").exists());
+    }
+
+    @Test
+    void studentsAndFacultyMustChooseADepartmentButPersonnelNeedNone() throws Exception {
+        String noDepartment = """
+                {"username":"%s","fullName":"Test Person","password":"%s","userType":"%s"}
+                """;
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(noDepartment.formatted("dept.student", PASSWORD, "STUDENT")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DEPARTMENT_REQUIRED"));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(noDepartment.formatted("dept.faculty", PASSWORD, "FACULTY")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DEPARTMENT_REQUIRED"));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(noDepartment.formatted("dept.staff", PASSWORD, "PERSONNEL")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.department").doesNotExist());
+        register("dept.ok", PASSWORD, "").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.department").value("BSCS"));
+        String unknown = """
+                {"username":"dept.bad","fullName":"Test Person","password":"%s","userType":"STUDENT","department":"BSAGRI"}
+                """.formatted(PASSWORD);
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(unknown))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
