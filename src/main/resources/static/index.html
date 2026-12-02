@@ -64,8 +64,22 @@
                 </select>
                 <span class="field-error" data-error-for="userType"></span>
             </div>
-            <div class="field">
-                <label for="reg-schoolId">School ID (optional)</label>
+            <div class="field" id="reg-department-field" hidden>
+                <label for="reg-department">Course or department</label>
+                <select id="reg-department" name="department">
+                    <option value="">Choose one</option>
+                    <option value="CCS">CCS – College of Computer Science</option>
+                    <option value="CLA">CLA – College of Liberal Arts</option>
+                    <option value="EDUC">EDUC – College of Education</option>
+                    <option value="HS">HS – High School Department</option>
+                    <option value="CBAA">CBAA – College of Business, Administration and Accountancy</option>
+                    <option value="CCJE">CCJE – College of Criminal Justice Education</option>
+                    <option value="CNM">CNM – College of Nursing and Midwifery</option>
+                </select>
+                <span class="field-error" data-error-for="department"></span>
+            </div>
+            <div class="field" id="reg-schoolId-field">
+                <label for="reg-schoolId" id="reg-schoolId-label">School ID (optional)</label>
                 <input id="reg-schoolId" name="schoolId" autocomplete="off">
                 <span class="field-error" data-error-for="schoolId"></span>
             </div>

@@ -1,5 +1,6 @@
 package com.mabini.parking.reservation.dto;
 
+import com.mabini.parking.common.enums.ReservationSource;
 import com.mabini.parking.common.enums.ReservationStatus;
 import com.mabini.parking.common.enums.VehicleType;
 import com.mabini.parking.reservation.Reservation;
@@ -20,7 +21,9 @@ public record ReservationResponse(
         LocalDateTime createdAt,
         LocalDateTime cancelledAt,
         String reviewedBy,
-        String reviewNote) {
+        String reviewNote,
+        ReservationSource source,
+        String reason) {
 
     public static ReservationResponse from(Reservation r, boolean cancellable) {
         return new ReservationResponse(
@@ -36,6 +39,8 @@ public record ReservationResponse(
                 r.getCreatedAt(),
                 r.getCancelledAt(),
                 r.getReviewedBy() == null ? null : r.getReviewedBy().getFullName(),
-                r.getReviewNote());
+                r.getReviewNote(),
+                r.getSource(),
+                r.getReason());
     }
 }

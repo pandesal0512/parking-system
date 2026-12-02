@@ -48,7 +48,10 @@
             available.forEach((t, i) => bar.append(el('button', {
                 type: 'button', role: 'tab', class: 'tab', 'aria-selected': 'false', onclick: () => open(i)
             }, t.label)));
-            open(0);
+            const wanted = window.__openTab;          // a link elsewhere (the dashboard) can ask for a tab
+            window.__openTab = null;
+            const start = available.findIndex((t) => t.label === wanted);
+            open(start >= 0 ? start : 0);
             return () => { if (typeof cleanup === 'function') cleanup(); };
         };
     }
@@ -56,16 +59,20 @@
     const PAGES = [
         { id: 'dashboard',      label: 'Dashboard',        roles: STAFF,           render: Pages.dashboard, wide: true },
         { id: 'gate',           label: 'Gate',             roles: ['PARKING_MANAGER'],           render: Pages.gate, wide: true },
-        { id: 'vehicle-review', label: 'Vehicles',         roles: STAFF,           render: tabbed('Vehicles', [
-            { label: 'Vehicles', render: Pages.vehicleReview },
+        // The parking manager runs the lot: reservations, closed days, penalties, the gate and the logs.
+        { id: 'manage-reservations', label: 'Reservations', roles: STAFF,         render: tabbed('Reservations', [
             { label: 'Reservations', render: Pages.managerReservations },
-            { label: 'Capacity', render: Pages.capacity, roles: ['SUPER_ADMIN'] }
+            { label: 'Closed days', render: Pages.closedDays },
+            { label: 'Penalties', render: Pages.penalties }
         ]), wide: true },
+        // The super admin works from two places: Approvals (what is waiting) and People (one record per person).
+        { id: 'approvals', label: 'Approvals', roles: ['SUPER_ADMIN'], render: Pages.approvals, wide: true },
+        { id: 'people', label: 'People', roles: ['SUPER_ADMIN'], render: Pages.people, wide: true },
         { id: 'activity',       label: 'Activity',         roles: STAFF,           render: Pages.activity, wide: true },
-        { id: 'users',          label: 'Users',            roles: STAFF,           render: tabbed('Users', [
-            { label: 'Accounts', render: Pages.users },
-            { label: 'Penalties', render: Pages.penalties },
-            { label: 'Staff accounts', render: Pages.staffAccounts, roles: ['SUPER_ADMIN'] }
+        // Settings for the whole system: how many spaces each area has, and the parking staff logins.
+        { id: 'admin-settings', label: 'Admin settings', roles: ['SUPER_ADMIN'], render: tabbed('Admin settings', [
+            { label: 'Capacity', render: Pages.capacity },
+            { label: 'Staff accounts', render: Pages.staffAccounts }
         ]), wide: true },
         { id: 'demo',           label: 'Demo time',        roles: ['SUPER_ADMIN'], render: Pages.demo },
         { id: 'vehicle',        label: 'My vehicle',       roles: ['USER'],        render: Pages.vehicle },
@@ -117,6 +124,9 @@
 
     function profileSection(user) {
         const standing = describeStanding(user);
+        // Students and faculty always see their course or department, and can change it.
+        const choosesDepartment = user.role === 'USER' && (user.userType === 'STUDENT' || user.userType === 'FACULTY');
+        const currentDepartment = el('dd', {}, user.department ? label('department', user.department) : 'Not set yet');
         return el('section', { id: 'profile' },
             el('h2', { class: 'section' }, 'Profile'),
             el('dl', { class: 'facts' },
@@ -124,13 +134,75 @@
                 row('Username', user.username),
                 row('Account type', user.userType ? label('userType', user.userType) : 'Staff account'),
                 row('Role', label('role', user.role)),
+                choosesDepartment ? el('div', {}, el('dt', {}, 'Course or department'), currentDepartment) : null,
                 user.schoolId ? row('School ID', user.schoolId) : null,
                 // Parking standing and warnings apply to students only (faculty, personnel and staff are never penalised).
                 user.role === 'USER' && user.userType === 'STUDENT' ? el('div', {},
                     el('dt', {}, 'Parking standing'),
                     el('dd', { class: 'status' + (standing.bad ? ' bad' : '') }, standing.text)) : null,
                 user.role === 'USER' && user.userType === 'STUDENT' ? row('Warnings', String(user.warningCount)) : null,
-                row('Member since', UI.formatDateTime(user.createdAt))));
+                row('Member since', UI.formatDateTime(user.createdAt))),
+            choosesDepartment ? departmentSection(user) : null);
+    }
+
+    /** Students and faculty ask for a new course or department. The super admin approves or rejects it. */
+    function departmentSection(user) {
+        const box = errorBox();
+        const done = el('div', { class: 'notice', role: 'status', hidden: true });
+        const pendingSlot = el('div', {});
+        const options = [{ value: '', label: 'Choose one' }].concat(
+            Object.entries(UI.LABELS.department).map(([value, text]) => ({ value, label: text })));
+
+        const form = el('form', { novalidate: true },
+            box,
+            field('department', 'Course or department', 'select', {
+                options, value: user.department || '',
+                hint: 'Your change is sent to the super admin. It takes effect once approved.'
+            }),
+            el('button', { type: 'submit', class: 'btn' }, 'Request this change'));
+
+        async function refresh() {
+            const requests = await Api.get('/api/users/me/department-requests').catch(() => []);
+            const waiting = requests.find((r) => r.status === 'PENDING');
+            const lastDecided = requests.find((r) => r.status !== 'PENDING');
+            const notes = [];
+            if (waiting) {
+                notes.push(el('div', { class: 'notice' },
+                    'Waiting for the super admin to approve ' + label('department', waiting.requestedDepartment) + '.'));
+            }
+            if (lastDecided && lastDecided.status === 'REJECTED') {
+                notes.push(el('div', { class: 'notice caution' },
+                    'Your last request was not approved' + (lastDecided.reviewNote ? ': ' + lastDecided.reviewNote : '.')));
+            }
+            pendingSlot.replaceChildren(...notes);
+            form.querySelector('button[type="submit"]').disabled = Boolean(waiting);
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            clearErrors(form, box);
+            done.hidden = true;
+            const value = form.elements.department.value;
+            if (!value) {
+                showErrors(form, box, 'Some fields are invalid.', { department: 'Choose one of the courses or departments.' });
+                return;
+            }
+            await busy(form.querySelector('button[type="submit"]'), async () => {
+                try {
+                    await Api.post('/api/users/me/department-requests', { department: value });
+                    done.textContent = 'Sent to the super admin for approval.';
+                    done.hidden = false;
+                    await refresh();
+                } catch (err) {
+                    showErrors(form, box, err.message, err.fieldErrors);
+                }
+            });
+        });
+
+        refresh();
+        return el('section', { id: 'department' },
+            el('h3', { class: 'section' }, 'Change course or department'),
+            pendingSlot, done, form);
     }
 
     function row(name, value) {
@@ -206,7 +278,37 @@
         if (me.mustChangePassword) return;
         nav.append(el('ul', {}, visiblePages().filter((p) => p.inMenu !== false).map((p) =>
             el('li', {}, el('a', { href: '#' + p.id, 'data-page': p.id }, el('span', {}, p.label))))));
+        if (me.role === 'SUPER_ADMIN') refreshApprovalCount();
     }
+
+    /** The number of things waiting for the super admin, shown beside Approvals in the menu. */
+    async function refreshApprovalCount() {
+        const link = nav.querySelector('[data-page="approvals"]');
+        if (!link || !me || me.role !== 'SUPER_ADMIN') return;
+        try {
+            const [cards, vehicles, changes] = await Promise.all([
+                Api.get('/api/admin/cards?status=PENDING'),
+                Api.get('/api/manager/vehicles'),
+                Api.get('/api/admin/department-requests')
+            ]);
+            const total = cards.length + vehicles.filter((v) => v.status === 'PENDING').length + changes.length;
+            let count = link.querySelector('.nav-count');
+            if (!count) {
+                count = el('span', { class: 'badge wait nav-count' });
+                link.append(count);
+            }
+            count.textContent = String(total);
+            count.hidden = total === 0;
+        } catch (e) { /* not critical: the menu just shows no count */ }
+    }
+    window.refreshApprovalCount = refreshApprovalCount;
+
+    /** Opens one person's record on the People page. Used by Approvals and by the People list. */
+    window.openPerson = (username) => {
+        window.__personToOpen = username;
+        if (window.location.hash === '#people') showPage();
+        else window.location.hash = '#people';
+    };
 
 
     /** Ask the server what time it is, so rules about "now" follow the server (and the demo clock). */

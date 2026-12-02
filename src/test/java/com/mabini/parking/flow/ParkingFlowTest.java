@@ -73,7 +73,7 @@ class ParkingFlowTest {
 
     private String registerUser(String username) throws Exception {
         String body = """
-                {"username":"%s","fullName":"Flow %s","password":"%s","userType":"FACULTY"}
+                {"username":"%s","fullName":"Flow %s","password":"%s","userType":"FACULTY","department":"EDUC"}
                 """.formatted(username, username, PASSWORD);
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
@@ -105,8 +105,24 @@ class ParkingFlowTest {
         return objectMapper.readTree(response).get("id").asLong();
     }
 
+    /** Vehicles are approved by the super admin. This makes that account once and signs it in. */
+    private String approver() throws Exception {
+        if (users.findByUsername("veh.approver").isEmpty()) {
+            User a = new User();
+            a.setUsername("veh.approver");
+            a.setFullName("Vehicle Approver");
+            a.setPasswordHash(encoder.encode(PASSWORD));
+            a.setRole(Role.SUPER_ADMIN);
+            a.setActive(true);
+            a.setMustChangePassword(false);
+            a.setCreatedAt(LocalDateTime.now(clock));
+            users.save(a);
+        }
+        return loginToken("veh.approver");
+    }
+
     private void approve(String managerToken, long vehicleId) throws Exception {
-        doPost("/api/manager/vehicles/" + vehicleId + "/approve", managerToken, null)
+        doPost("/api/manager/vehicles/" + vehicleId + "/approve", approver(), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
     }

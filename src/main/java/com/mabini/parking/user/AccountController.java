@@ -63,10 +63,10 @@ public class AccountController {
         return accounts.setActive(id, Role.PARKING_MANAGER, true);
     }
 
-    /* ----- regular users: managers can look, only the super admin can change ----- */
+    /* ----- regular users: the super admin finds and manages them ----- */
 
     @GetMapping("/manager/users")
-    @PreAuthorize(Roles.STAFF)
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public List<UserSummary> listUsers(@RequestParam(required = false) String q) {
         return accounts.listUsers(q);
     }

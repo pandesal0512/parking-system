@@ -71,6 +71,13 @@ public class ReservationController {
     /* ----- parking manager / super admin ----- */
 
     /** Reservations touching a day (default: today), optionally filtered by status. */
+    /* ----- super admin: one person's reservations (their person page) ----- */
+    @GetMapping("/manager/users/{id}/reservations")
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    public List<ReservationResponse> forPerson(@PathVariable Long id) {
+        return reservationService.forPerson(id);
+    }
+
     @GetMapping("/manager/reservations")
     @PreAuthorize(Roles.STAFF)
     public List<ReservationResponse> listForDay(
