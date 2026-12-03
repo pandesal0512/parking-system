@@ -25,7 +25,7 @@ In IntelliJ: Run > Edit Configurations, open the Spring Boot run configuration, 
 DEVICE_API_KEY=my-demo-key-2026-gate
 ```
 
-Run the backend. Find the laptop's address: open PowerShell, type `ipconfig`, and note the IPv4 Address (for example `192.168.1.20`). The ESP32 will use this address. Windows may ask to allow Java on private networks the first time, so allow it.
+Run the backend on the server computer. Find that computer's address: open PowerShell there, type `ipconfig`, and note the IPv4 Address (for example `192.168.1.20`). The ESP32 will use this address. Windows may ask to allow Java on private networks the first time, so allow it.
 
 ## Part 3: Set up the Arduino IDE (once)
 
@@ -60,7 +60,7 @@ Pins are up to you. Whatever GPIO pin you plug a wire into, you write that numbe
    | Line | What to put |
    |---|---|
    | `WIFI_SSID`, `WIFI_PASS` | your Wi-Fi name and password. The ESP32 works only on 2.4 GHz, not 5 GHz. A phone hotspot is fine if it is set to 2.4 GHz. |
-   | `BACKEND` | `http://` + the laptop's address from Part 2 + `:8080`, for example `http://192.168.1.20:8080`. Never `localhost`. |
+   | `BACKEND` | `http://` + the server computer's address (`docs/DEPLOYMENT.md`, section 1) + `:8080`, for example `http://192.168.1.20:8080`. Never `localhost`. |
    | `DEVICE_KEY` | the key from Part 1 |
    | `SERVO_PIN`, `LED_GREEN`, `LED_RED`, `BUZZER` | the GPIO numbers you wired. `BUZZER = -1` means none. |
    | `SERVO_OUT_PIN` | the pin of a second servo for the exit barrier. Leave `-1` if there is only one barrier. |
@@ -74,12 +74,12 @@ Pins are up to you. Whatever GPIO pin you plug a wire into, you write that numbe
 Follow `PYTHON_SETUP.md` to install Python 3.12 and the camera libraries. Then also install the USB library:
 
 ```
-C:\Users\Asus\pyenv\camera\Scripts\python.exe -m pip install pyserial
+<python-folder>\Scripts\python.exe -m pip install pyserial
 ```
 
 (Use your own folder if it is different.) Find the ESP32's port: Windows Device Manager > Ports (COM & LPT), for example `COM5`.
 
-## Part 7: Run it (one laptop)
+## Part 7: Run it (on the gate computer)
 
 1. The backend is running (Part 2).
 2. In IntelliJ, edit the Python run configuration for `tools\plate_gate.py`. In Parameters put `--esp32 COM5`. No device key is needed on the laptop in this mode.
@@ -98,7 +98,7 @@ The camera decides the direction. A plate seen by the IN camera is sent as an en
 
 ## Part 9: Two laptops (one for entry, one for exit)
 
-Only one laptop runs the backend (call it A). The other (B) is just a second camera reader. Both must be on the same Wi-Fi.
+Only one computer runs the backend: the **server computer** (A). The **gate computer** (B) is just a camera reader. Both must be on the same Wi-Fi.
 
 - **Laptop A** has the backend and the ESP32 on USB. Run:
   `--in-cam 0 --out-cam -1 --esp32 COM5`

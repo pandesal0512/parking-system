@@ -12,7 +12,7 @@ and libraries, the sketch settings, uploading, testing, and running it together 
 4. The board sends the result back to the laptop over USB, and it sends a heartbeat every 10 seconds so the
    dashboard shows it as Online.
 
-The laptop, the backend, and the board must all be on the same Wi-Fi network.
+The gate computer, the server computer (the backend), and the board must all be on the same Wi-Fi network.
 
 ## What you need
 
@@ -64,7 +64,7 @@ name to match its folder name, so keep the folder and file names as they are.
 |---|---|
 | `WIFI_SSID` | The Wi-Fi name (or the phone hotspot name) |
 | `WIFI_PASS` | The Wi-Fi password |
-| `BACKEND` | `http://` + the laptop's IPv4 address + `:8080`, for example `http://192.168.1.20:8080`. Run `ipconfig` to find it. Never use `localhost`. |
+| `BACKEND` | `http://` + the server computer's IPv4 address + `:8080`, for example `http://192.168.1.20:8080`. Run `ipconfig` to find it. Never use `localhost`. |
 | `DEVICE_KEY` | The same value as `DEVICE_API_KEY` on the backend |
 | `SERVO_PIN` | The GPIO pin the servo signal wire is connected to (default 18) |
 | `LED_GREEN`, `LED_RED` | The GPIO pins the LEDs are connected to (defaults 5 and 6) |
@@ -106,7 +106,7 @@ Close the Serial Monitor before running the camera reader. Only one program can 
 Make sure ParkingApplication is running, then in the IntelliJ terminal run:
 
 ```
-C:\Users\Asus\pyenv\camera\Scripts\python.exe tools\plate_gate.py --esp32 COM5
+<python-folder>\Scripts\python.exe tools\plate_gate.py --esp32 COM5
 ```
 
 Replace `COM5` with your port. With `--esp32`, the script doesn't ask for the device key, because the key is stored in the sketch.
@@ -122,7 +122,7 @@ A phone can replace the Wi-Fi router, as long as the board, the laptop, and the 
 2. Connect the laptop to the hotspot.
 3. Set `WIFI_SSID` and `WIFI_PASS` in the sketch to the hotspot's name and password.
 4. The ESP32 needs **2.4 GHz** Wi-Fi. On an iPhone, turn on **Maximize Compatibility**. On Android, choose the 2.4 GHz band if the option is offered.
-5. Run `ipconfig` on the laptop again, because the hotspot gives it a new IP address. Update `BACKEND` in the sketch and upload again.
+5. Run `ipconfig` on the server computer again, because the hotspot gives it a new IP address. Update `BACKEND` in the sketch and upload again.
 6. If Windows asks about the new network, allow Java on it.
 
 Keep the phone plugged in during testing, since hotspots use a lot of battery. Some carriers block hotspot use.

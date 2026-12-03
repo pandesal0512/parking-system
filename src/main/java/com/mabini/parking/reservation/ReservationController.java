@@ -1,5 +1,6 @@
 package com.mabini.parking.reservation;
 
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.auth.AuthUser;
 import com.mabini.parking.common.Roles;
 import com.mabini.parking.common.enums.ReservationStatus;
@@ -31,8 +32,10 @@ import java.util.List;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final AuditService audit;
 
-    public ReservationController(ReservationService reservationService) {
+    public ReservationController(ReservationService reservationService, AuditService audit) {
+        this.audit = audit;
         this.reservationService = reservationService;
     }
 
@@ -71,6 +74,14 @@ public class ReservationController {
     /* ----- parking manager / super admin ----- */
 
     /** Reservations touching a day (default: today), optionally filtered by status. */
+    /* ----- super admin: one person's reservations (their person page) ----- */
+    @GetMapping("/manager/users/{id}/reservations")
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    public List<ReservationResponse> forPerson(@PathVariable Long id) {
+        audit.record("PERSON_VIEWED", "USER", id, null);
+        return reservationService.forPerson(id);
+    }
+
     @GetMapping("/manager/reservations")
     @PreAuthorize(Roles.STAFF)
     public List<ReservationResponse> listForDay(

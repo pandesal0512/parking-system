@@ -41,9 +41,9 @@ Creator kit detects people moving, not a toy car sitting still, so it is a poor 
    - IntelliJ: Run > Edit Configurations > Environment variables: `DEVICE_API_KEY=your-long-random-key`
    - Or in `application-local.properties`: `app.device.api-key=your-long-random-key`
    Without a key the hardware endpoints are **off** (they answer 403).
-2. **Same network.** The laptop running the backend and the ESP32 must be on the same Wi-Fi (a phone hotspot
-   works). Find the laptop's address: Windows `ipconfig` (IPv4 Address, for example `192.168.1.20`).
-   The ESP32 uses `http://192.168.1.20:8080`, **not** `localhost` (on the ESP32, localhost is the ESP32 itself).
+2. **Same network.** The server computer running the backend and the ESP32 must be on the same Wi-Fi (a phone hotspot
+   works). Find the server computer's address: Windows `ipconfig` (IPv4 Address, for example `192.168.1.20`).
+   The ESP32 uses `http://<server address>:8080`, for example `http://192.168.1.20:8080`, **not** `localhost` (on the ESP32, localhost is the ESP32 itself).
 3. **Firewall.** Windows asks to allow Java on private networks the first time. Allow it. If the ESP32 cannot
    connect, this is the first thing to check. Test from another device's browser: `http://192.168.1.20:8080`.
 4. **Test without hardware** using the script in this project:
@@ -167,7 +167,7 @@ change them to your wiring. This shows only the backend call, the barrier and th
 
 const char* WIFI_SSID = "YOUR_WIFI";
 const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
-const char* BACKEND   = "http://192.168.1.20:8080";   // the laptop's address, NOT localhost
+const char* BACKEND   = "http://192.168.1.20:8080";   // the server computer's address, NOT localhost
 const char* DEVICE_KEY = "your-long-random-key";      // same as DEVICE_API_KEY on the server
 const char* DEVICE_ID  = "gate-entry";
 const char* DIRECTION  = "IN";                        // "OUT" on the exit device

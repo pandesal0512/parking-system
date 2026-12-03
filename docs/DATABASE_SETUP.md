@@ -11,7 +11,7 @@ Everyone has their **own separate database on their own laptop**. Nothing is sha
 - Every laptop builds the same tables automatically (Flyway), so everyone's database has the same structure.
 - Each person's data is their own, so testing on one laptop never breaks another.
 - Passwords stay on each laptop (`application-local.properties` is git-ignored and never uploaded).
-- For the presentation, one laptop is chosen and loaded with the demo data (see the end).
+- For the presentation, the server computer is chosen and loaded with the demo data (see the end).
 
 ## Steps for each person (about 20 minutes)
 
@@ -68,7 +68,7 @@ for.
 
    `DEMO_SEED_DATA=true` adds sample accounts so you have something to click. Add `DEMO_TIME_CONTROL=true` too if
    you want the Demo time page.
-4. Press Run. The first start creates all the tables. Open **http://localhost:8080** and sign in as
+4. Press Run. The first start creates all the tables. On the server computer, open **http://localhost:8080** (other devices use `http://<server address>:8080`) and sign in as
    `superadmin` with the password you chose.
 
 ### 5. Look at your data in Workbench
@@ -114,7 +114,7 @@ Then run the app again: the tables are rebuilt and the demo data is loaded.
    `parking_db`, **Export to Self-Contained File**, save e.g. `demo-clean.sql`.
 4. To reset before the presentation: **Server > Data Import**, choose **Import from Self-Contained File**, pick
    `demo-clean.sql`, **Target schema: parking_db**, Start Import. (Stop the app first.)
-5. The gate hardware connects to this laptop's address on the same Wi-Fi. See `docs/HARDWARE.md`.
+5. The gate hardware connects to the server computer's address on the same Wi-Fi. See `docs/HARDWARE.md`.
 
-Everything runs on this one laptop. No internet is needed during the presentation, so keep the project, the
+For the presentation, everything runs on the server computer. No internet is needed, so keep the project, the
 MySQL service and the backup file on the laptop in advance.

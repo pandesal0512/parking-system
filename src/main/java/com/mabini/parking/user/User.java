@@ -1,6 +1,7 @@
 package com.mabini.parking.user;
 
 import com.mabini.parking.common.enums.Role;
+import com.mabini.parking.common.enums.Department;
 import com.mabini.parking.common.enums.UserType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -43,6 +44,11 @@ public class User {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(length = 20)
     private UserType userType;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 20)
+    private Department department;
 
     @Column(length = 30)
     private String schoolId;
@@ -100,6 +106,14 @@ public class User {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public Department getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(Department department) {
+        this.department = department;
     }
 
     public UserType getUserType() {

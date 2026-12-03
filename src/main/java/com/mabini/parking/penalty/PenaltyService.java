@@ -1,5 +1,6 @@
 package com.mabini.parking.penalty;
 
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.common.enums.PenaltyType;
 import com.mabini.parking.common.enums.ReservationStatus;
 import com.mabini.parking.common.enums.UserType;
@@ -47,10 +48,12 @@ public class PenaltyService {
     private final ReservationRepository reservations;
     private final AccessLogRepository logs;
     private final AppProperties props;
+    private final AuditService audit;
     private final Clock clock;
 
     public PenaltyService(UserRepository users, PenaltyRepository penalties, ReservationRepository reservations,
-                          AccessLogRepository logs, AppProperties props, Clock clock) {
+                          AccessLogRepository logs, AppProperties props, Clock clock, AuditService audit) {
+        this.audit = audit;
         this.users = users;
         this.penalties = penalties;
         this.reservations = reservations;
@@ -182,6 +185,7 @@ public class PenaltyService {
     /** Appeals and mistakes: removes warnings, the suspension and the ban. The history stays. */
     @Transactional
     public void clearPenalties(Long userId) {
+        audit.record("PENALTIES_CLEARED", "USER", userId, null);
         User user = users.findById(userId)
                 .filter(u -> u.getRole() == com.mabini.parking.common.enums.Role.USER)
                 .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "Account not found."));

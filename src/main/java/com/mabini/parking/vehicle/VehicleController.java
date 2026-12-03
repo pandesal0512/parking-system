@@ -54,28 +54,28 @@ public class VehicleController {
         return vehicleService.updateMine(current.id(), request);
     }
 
-    /* ----- parking manager / super admin ----- */
+    /* ----- super admin: reviews every vehicle (the paths keep their old /manager prefix) ----- */
 
     @GetMapping("/manager/vehicles")
-    @PreAuthorize(Roles.STAFF)
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public List<VehicleResponse> list(@RequestParam(required = false) VehicleStatus status) {
         return vehicleService.list(status);
     }
 
     @PostMapping("/manager/vehicles/{id}/approve")
-    @PreAuthorize(Roles.STAFF)
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public VehicleResponse approve(@PathVariable Long id, @AuthenticationPrincipal AuthUser current) {
         return vehicleService.approve(id, current.id());
     }
 
     @PostMapping("/manager/vehicles/{id}/reject")
-    @PreAuthorize(Roles.STAFF)
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public VehicleResponse reject(@PathVariable Long id, @AuthenticationPrincipal AuthUser current) {
         return vehicleService.reject(id, current.id());
     }
 
     @PostMapping("/manager/vehicles/{id}/revoke")
-    @PreAuthorize(Roles.STAFF)
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public VehicleResponse revoke(@PathVariable Long id, @AuthenticationPrincipal AuthUser current) {
         return vehicleService.revoke(id, current.id());
     }

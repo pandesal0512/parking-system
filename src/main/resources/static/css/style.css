@@ -142,7 +142,7 @@ p { margin: 0; }
 .field .field-error { color: var(--stop); font-size: 0.875rem; font-weight: 600; }
 .field .field-error:empty { display: none; }
 
-input, select {
+input, select, textarea {
     width: 100%;
     min-height: 2.75rem;
     padding: 0.5rem 0.75rem;
@@ -152,9 +152,10 @@ input, select {
     color: var(--ink);
     font: inherit;
 }
-input:hover, select:hover { border-color: var(--ink-soft); }
-input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var(--focus); }
-input[aria-invalid="true"] { border-color: var(--stop); }
+input:hover, select:hover, textarea:hover { border-color: var(--ink-soft); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; border-color: var(--focus); }
+textarea { resize: vertical; }
+input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--stop); }
 
 /* Password field with its Show / Hide button inside the right edge */
 .pw { position: relative; }
@@ -596,6 +597,7 @@ details.override[open] summary { margin-bottom: 0.75rem; }
 .cal-day { min-height: 2.5rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation; }
 .cal-day:hover:not(:disabled) { background: var(--hover); }
 .cal-day:disabled { opacity: 0.35; cursor: default; }
+.cal-day.holiday { opacity: 0.6; text-decoration: line-through; background: var(--hover); }
 .cal-day.today { border-color: var(--ink-soft); }
 .cal-day.in-range { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .cal-day.picked { background: var(--ink); color: var(--surface); border-color: var(--ink); }
@@ -633,3 +635,51 @@ a.btn { text-decoration: none; color: var(--ink); }
 .facts dd { min-width: 0; }
 .drill { overflow-x: auto; }
 .drill td:nth-child(3), .drill td:nth-child(5) { white-space: nowrap; }
+
+.check-row { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.5rem 0 1rem; max-width: 60ch; }
+.check-row input[type="checkbox"] { width: 1.1rem; height: 1.1rem; min-width: 0; flex: none; margin: 0.2rem 0 0; padding: 0; accent-color: var(--focus); }
+
+/* ---------- Class schedule (registration card) ---------- */
+.check-cell { display: inline-flex; align-items: center; }
+.check-cell input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-width: 0; min-height: 0; padding: 0; margin: 0; accent-color: var(--focus); }
+.plan-box { margin: 1rem 0 1.5rem; }
+.plan-box .actions { margin-top: 1rem; }
+.plan-list { margin: 0.5rem 0 0; padding-left: 1.25rem; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+/* ---------- approvals inbox, people list, person record ---------- */
+.inbox { display: grid; gap: 0.75rem; }
+.inbox-item { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: 1rem 1.25rem; }
+.inbox-item .kind { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); font-weight: 600; }
+.inbox-item .what { display: grid; gap: 0.2rem; min-width: 0; }
+.inbox-item .what b { font-weight: 600; }
+.inbox-item .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1rem; }
+.chip { border: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); border-radius: 999px; padding: 0.3rem 0.8rem; font: inherit; font-size: 0.875rem; cursor: pointer; }
+.chip:hover { background: var(--hover); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--link); cursor: pointer; text-align: left; }
+.linkish:hover { text-decoration: underline; }
+.scrim { position: fixed; inset: 0; background: rgba(5, 12, 24, 0.55); display: grid; place-items: center; z-index: 100; padding: 1rem; }
+.dialog { width: min(460px, 100%); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.25rem 1.5rem; }
+.dialog h3 { margin: 0 0 0.5rem; }
+.dialog p { margin: 0 0 0.75rem; }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+@media (max-width: 720px) {
+    .inbox-item { grid-template-columns: 1fr; }
+    .inbox-item .actions { justify-content: flex-start; }
+}
+
+.check-line { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; margin: 0.75rem 0; }
+.check-line input { width: 1.1rem; height: 1.1rem; }
+
+/* icons, and the back link as a button */
+.icon { width: 1.05em; height: 1.05em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
+.btn .icon, .tab .icon, .inbox-item .kind .icon { margin-right: 0.4rem; }
+.tab { display: inline-flex; align-items: center; gap: 0.2rem; }
+.tab .icon { margin-right: 0.3rem; }
+.inbox-item .kind { display: inline-flex; align-items: center; gap: 0.35rem; }
+.inbox-item .kind .icon { margin-right: 0; }
+button.back { background: none; border: 0; padding: 0; font: inherit; color: var(--link); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; margin-bottom: 0.5rem; }
+button.back:hover { text-decoration: underline; }
+button.back .icon { margin-right: 0; }

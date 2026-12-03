@@ -34,9 +34,19 @@ class AuthFlowTest {
 
     private ResultActions register(String username, String password, String extraJson) throws Exception {
         String body = """
-                {"username":"%s","fullName":"Test Person","password":"%s","userType":"STUDENT"%s}
-                """.formatted(username, password, extraJson);
+                {"username":"%s","fullName":"Test Person","password":"%s","userType":"STUDENT","department":"CCS","schoolId":"%s"%s}
+                """.formatted(username, password, "SID-" + username, extraJson);
         return mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    void studentMustGiveSchoolIdFacultyMayLeaveItOut() throws Exception {
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"sid.student\",\"fullName\":\"No Id\",\"password\":\"%s\",\"userType\":\"STUDENT\",\"department\":\"CCS\"}".formatted(PASSWORD)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"sid.faculty\",\"fullName\":\"No Id\",\"password\":\"%s\",\"userType\":\"FACULTY\",\"department\":\"EDUC\"}".formatted(PASSWORD)))
+                .andExpect(status().isCreated());
     }
 
     private ResultActions login(String username, String password) throws Exception {
@@ -103,6 +113,29 @@ class AuthFlowTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fieldErrors.password").exists());
+    }
+
+    @Test
+    void studentsAndFacultyMustChooseADepartmentButPersonnelNeedNone() throws Exception {
+        String noDepartment = """
+                {"username":"%s","fullName":"Test Person","password":"%s","userType":"%s"}
+                """;
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(noDepartment.formatted("dept.student", PASSWORD, "STUDENT")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DEPARTMENT_REQUIRED"));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(noDepartment.formatted("dept.faculty", PASSWORD, "FACULTY")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("DEPARTMENT_REQUIRED"));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(noDepartment.formatted("dept.staff", PASSWORD, "PERSONNEL")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.department").doesNotExist());
+        register("dept.ok", PASSWORD, "").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.department").value("CCS"));
+        String unknown = """
+                {"username":"dept.bad","fullName":"Test Person","password":"%s","userType":"STUDENT","department":"BSAGRI"}
+                """.formatted(PASSWORD);
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(unknown))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

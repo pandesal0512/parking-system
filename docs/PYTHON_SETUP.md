@@ -1,4 +1,7 @@
-# Python setup for the plate reader (Windows)
+# Python setup (the gate computer)
+
+Do this on the **gate computer**, the one with the camera. Choose any folder for the Python environment and write its path as `<python-folder>` below. Write the project's location as `<project-folder>`. The IntelliJ steps are only for a developer's own computer.
+ for the plate reader (Windows)
 
 This guide sets up Python, the camera and OCR libraries, and IntelliJ so that `camera_test.py` and `tools/plate_gate.py` run. It covers the problems the team hit, so follow it in order.
 
@@ -27,13 +30,13 @@ It should print `Python 3.12.x`. If it says the version is not found, install Py
 A virtual environment keeps the camera libraries separate from everything else on the laptop, and it stays outside the project folder so nothing is added to the code.
 
 ```
-py -3.12 -m venv C:\Users\Asus\pyenv\camera
+py -3.12 -m venv <python-folder>
 ```
 
 Check that it is the right Python:
 
 ```
-C:\Users\Asus\pyenv\camera\Scripts\python.exe --version
+<python-folder>\Scripts\python.exe --version
 ```
 
 It should print `Python 3.12.x`.
@@ -43,7 +46,7 @@ It should print `Python 3.12.x`.
 Run this on **one line**:
 
 ```
-C:\Users\Asus\pyenv\camera\Scripts\python.exe -m pip install opencv-python easyocr
+<python-folder>\Scripts\python.exe -m pip install opencv-python easyocr
 ```
 
 This takes several minutes, because PyTorch is large (about 130 MB). Wait for the prompt to come back. The end of the output should say `Successfully installed ... easyocr ...`. The red text earlier in the output is normal.
@@ -55,7 +58,7 @@ Do **not** run the `activate` script, and do not paste pip's output back into Po
 Run this on one line:
 
 ```
-C:\Users\Asus\pyenv\camera\Scripts\python.exe -c "import cv2, easyocr; print('ready')"
+<python-folder>\Scripts\python.exe -c "import cv2, easyocr; print('ready')"
 ```
 
 The first run can take 30 to 90 seconds, because it loads PyTorch. When it prints `ready`, the libraries are installed correctly.
@@ -71,7 +74,7 @@ IntelliJ must use the same Python as the one you just set up, or the script will
 3. Click the gear icon and choose **Add Interpreter > Add Local Interpreter**.
 4. Select **Select existing**.
 5. Set **Type** to **Python**, and in **Python path** enter:
-   `C:\Users\Asus\pyenv\camera\Scripts\python.exe`
+   `<python-folder>\Scripts\python.exe`
 6. Click **OK**.
 
 Do not choose **Generate new** or **Virtualenv**. That creates a new empty environment inside the project, and the camera libraries won't be in it.
@@ -83,9 +86,9 @@ Do not choose **Generate new** or **Virtualenv**. That creates a new empty envir
 3. Click **+** and choose **Python**.
 4. Set:
    - **Name:** `camera_test`
-   - **Interpreter:** the `C:\Users\Asus\pyenv\camera\Scripts\python.exe` entry
+   - **Interpreter:** the `<python-folder>\Scripts\python.exe` entry
    - **Script path:** the full path to `camera_test.py` in the project root
-   - **Working directory:** the project folder, `C:\Users\Asus\Downloads\parking-system\parking-system`
+   - **Working directory:** the project folder, `<project-folder>`
 5. Click **OK**, then press the green **Run** arrow.
 
 Make a second configuration the same way for `tools\plate_gate.py`, with its own name.
@@ -108,8 +111,8 @@ The `UserWarning` about `torch.quantize_per_tensor` is harmless. It is a depreca
 | `Invalid requirement: 'easyocrC:\...activate'` | The `activate` command was pasted onto the same line as pip | Run one command per line, and skip `activate` |
 | `unknown option --version` or `usage: ... python.exe` | Commands were pasted together in the terminal | Press Ctrl+C, then paste one command at a time |
 | `Error: Please specify a Python SDK` in the run window | IntelliJ has no interpreter set | Set the interpreter (step 5) |
-| `No module named cv2` or `No module named easyocr` | IntelliJ is using a different Python from the one with the libraries | Set the interpreter to `pyenv\camera\Scripts\python.exe` (step 5) |
-| `CERTIFICATE_VERIFY_FAILED` during the model download | Python can't verify the download server's certificate, often because antivirus intercepts HTTPS | Run `C:\Users\Asus\pyenv\camera\Scripts\python.exe -m pip install --upgrade certifi`, then run again. If it still fails, turn off the antivirus HTTPS scanning briefly |
+| `No module named cv2` or `No module named easyocr` | IntelliJ is using a different Python from the one with the libraries | Set the interpreter to `<python-folder>\Scripts\python.exe` (step 5) |
+| `CERTIFICATE_VERIFY_FAILED` during the model download | Python can't verify the download server's certificate, often because antivirus intercepts HTTPS | Run `<python-folder>\Scripts\python.exe -m pip install --upgrade certifi`, then run again. If it still fails, turn off the antivirus HTTPS scanning briefly |
 | `Camera not found` | Another app is using the webcam | Close Zoom, the Windows Camera app, and any browser tab that uses the camera. If you have more than one camera, change `VideoCapture(0)` to `VideoCapture(1)` |
 | The camera window is black | Windows is blocking desktop apps from the camera | Go to **Settings > Privacy & security > Camera** and allow desktop apps |
 | `(nothing read)` | OCR can't find text in the frame | Move the plate closer so it fills the frame, and improve the light |
@@ -117,9 +120,9 @@ The `UserWarning` about `torch.quantize_per_tensor` is harmless. It is a depreca
 ## Quick checklist
 
 - [ ] `py -3.12 --version` shows 3.12
-- [ ] `pyenv\camera\Scripts\python.exe --version` shows 3.12
+- [ ] `<python-folder>\Scripts\python.exe --version` shows 3.12
 - [ ] The `import cv2, easyocr` check prints `ready`
-- [ ] IntelliJ's interpreter is `pyenv\camera\Scripts\python.exe`
+- [ ] IntelliJ's interpreter is `<python-folder>\Scripts\python.exe`
 - [ ] The run configuration uses that interpreter and the project folder as its working directory
 
 

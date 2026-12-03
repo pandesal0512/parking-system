@@ -93,8 +93,8 @@ class AdminAndPenaltyTest {
     private String registerUser(String username, UserType type) throws Exception {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"%s","fullName":"Test %s","password":"%s","userType":"%s"}
-                                """.formatted(username, username, PASSWORD, type)))
+                                {"username":"%s","fullName":"Test %s","password":"%s","userType":"%s","department":"CCS","schoolId":"SID-%s"}
+                                """.formatted(username, username, PASSWORD, type, username)))
                 .andExpect(status().isCreated());
         return token(username, PASSWORD);
     }
@@ -112,6 +112,13 @@ class AdminAndPenaltyTest {
         return token(username, PASSWORD);
     }
 
+    /** Vehicles are approved by the super admin. This makes that account once and signs it in. */
+    private String approver() throws Exception {
+        return users.findByUsername("veh.approver").isEmpty()
+                ? createStaff("veh.approver", Role.SUPER_ADMIN)
+                : token("veh.approver", PASSWORD);
+    }
+
     private long idOf(String userToken) throws Exception {
         String body = doGet("/api/users/me", userToken).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).get("id").asLong();
@@ -122,14 +129,14 @@ class AdminAndPenaltyTest {
                 {"vehicleType":"%s","identifier":"%s"}
                 """.formatted(type, plate)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long id = objectMapper.readTree(response).get("id").asLong();
-        doPost("/api/manager/vehicles/" + id + "/approve", manager, null).andExpect(status().isOk());
+        doPost("/api/manager/vehicles/" + id + "/approve", approver(), null).andExpect(status().isOk());
     }
 
     /** One minute from now, so it can be booked and entered right away. */
     private String window(int lengthMinutes) {
         LocalDateTime start = LocalDateTime.now(clock).plusMinutes(1);
         return """
-                {"start":"%s","end":"%s"}
+                {"start":"%s","end":"%s","reason":"test"}
                 """.formatted(start, start.plusMinutes(lengthMinutes));
     }
 
@@ -173,7 +180,8 @@ class AdminAndPenaltyTest {
                 """.formatted(temporary)).andExpect(status().isNoContent());
 
         String managerToken = token("new.manager1", "brand-new-pass-1");
-        doGet("/api/manager/users", managerToken).andExpect(status().isOk());
+        // Finding users is the super admin's job, not the parking manager's.
+        doGet("/api/manager/users", managerToken).andExpect(status().isForbidden());
         // The new manager is NOT a super admin.
         doPost("/api/admin/staff", managerToken, """
                 {"username":"sneaky.one","fullName":"Sneaky"}
@@ -204,7 +212,7 @@ class AdminAndPenaltyTest {
     }
 
     @Test
-    void managerFindsUsersButOnlySuperAdminChangesThem() throws Exception {
+    void onlySuperAdminFindsAndChangesUsers() throws Exception {
         String admin = createStaff("adm.super3", Role.SUPER_ADMIN);
         String manager = createStaff("mgr.acct3", Role.PARKING_MANAGER);
         String user = registerUser("acct.user3", UserType.STUDENT);
@@ -212,11 +220,12 @@ class AdminAndPenaltyTest {
         long managerId = idOf(manager);
         long adminId = idOf(admin);
 
-        doGet("/api/manager/users?q=acct.user3", manager).andExpect(status().isOk())
+        doGet("/api/manager/users?q=acct.user3", admin).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].user.username").value("acct.user3"));
+        doGet("/api/manager/users", manager).andExpect(status().isForbidden());
         doGet("/api/manager/users", user).andExpect(status().isForbidden());
 
-        // Managers can look, but reset / deactivate / activate / clear penalties are for the super admin only.
+        // Reset / deactivate / activate / clear penalties are for the super admin only.
         doPost("/api/manager/users/" + userId + "/reset-password", manager, null).andExpect(status().isForbidden());
         doPost("/api/manager/users/" + userId + "/deactivate", manager, null).andExpect(status().isForbidden());
         doPost("/api/manager/users/" + userId + "/activate", manager, null).andExpect(status().isForbidden());
@@ -352,7 +361,7 @@ class AdminAndPenaltyTest {
         // A second reservation for tomorrow, which the suspension should release.
         LocalDateTime tomorrow = LocalDateTime.now(clock).plusDays(1);
         doPost("/api/reservations", user, """
-                {"start":"%s","end":"%s"}
+                {"start":"%s","end":"%s","reason":"test"}
                 """.formatted(tomorrow, tomorrow.plusHours(2))).andExpect(status().isCreated());
         advance(admin, 2);
         doPost("/api/manager/gate/verify", manager, gate("PEN0007", "IN")).andExpect(jsonPath("$.allowed").value(true));

@@ -8,7 +8,12 @@ The project has three parts that run together:
 - a plain HTML, CSS and JavaScript front end, served by the same Spring Boot app
 - the gate hardware: webcams with a Python plate reader (or an ESP32), which call the backend with a device key
 
-It runs on one laptop at http://localhost:8080. Nothing is deployed anywhere.
+It runs on a **server computer** that the other devices reach over the school's Wi-Fi, for example `http://<server address>:8080`. Nothing is hosted on the internet. The gate reader runs on a separate **gate computer**, and the phone and board are optional. See **docs/DEPLOYMENT.md** for each device and its setup.
+
+Documents:
+- `docs/DEPLOYMENT.md`: setting up each device, and which values to write down.
+- `docs/security-and-privacy.md`: how personal data is protected, and what is still open.
+- `docs/PYTHON_SETUP.md`, `docs/GATE_SETUP.md`, `docs/ESP32_SETUP.md`, `docs/HARDWARE.md`, `docs/DATABASE_SETUP.md`: the individual parts.
 
 ## Who uses it
 
@@ -66,8 +71,14 @@ Most of these are in `application.properties` and can be changed there.
 | Reservations per day | 1 per user, counted by the day the reservation starts (`app.reservation.max-per-day`) |
 | Longest reservation | 10 hours (`app.reservation.max-hours`) |
 | How far ahead | 7 days (`app.reservation.max-days-ahead`) |
+| Holidays | No reservations on Philippine holidays. The list lives in the `holidays` table (seeded for late 2026 and 2027); the parking manager or super admin adds or removes days on the Vehicles page, Closed days tab (`POST /api/manager/holidays`, `DELETE /api/manager/holidays/{date}`), for example a flood or a local holiday, and can cancel reservations already made for that day. Switch off with `app.reservation.block-holidays=false` |
 | Early entry | 15 minutes before the start (`app.reservation.grace-minutes`) |
-| Cancelling | up to 60 minutes before the start (`app.reservation.cancel-cutoff-minutes`); after that only a manager can || Approval of vehicles | on, a manager approves each new vehicle (`VEHICLE_AUTO_APPROVE=true` turns it off) |
+| Cancelling | up to 60 minutes before the start (`app.reservation.cancel-cutoff-minutes`); after that only a manager can |
+| Approval of reservations | on: a reservation waits until a parking manager or the super admin approves it (`app.reservation.auto-approve=false`). Only students, faculty and personnel reserve parking; parking managers and the super admin approve or decline reservations |
+| Sundays | No reservations on Sundays, there are no classes (`app.reservation.closed-on-sundays=true`) |
+| Departments | Students and faculty choose a course or department when they register: BS Computer Science, BS Business Administration, BS Criminology, BS Nursing, Bachelor in Secondary Education. Personnel have none |
+| Approval of vehicles | on, a manager approves each new vehicle (`VEHICLE_AUTO_APPROVE=true` turns it off) |
+| Course or department changes | Students and faculty ask for a change on their profile. Only the super admin approves or rejects it (Users > Department changes). The course or department changes only once approved. One pending request at a time |
 | Space check | a reservation is allowed when the busiest moment in its window is below capacity, so bookings in different hours do not block each other |
 | No-show | the reservation ends and the vehicle never entered: 1 warning (students only) |
 | Too many no-shows | at 3 warnings the user can no longer reserve (`app.penalty.no-show-ban-threshold`) |
@@ -126,7 +137,7 @@ Activity > Download saves every vehicle that parked between two dates as a `.csv
 
 ## Reservation approval (optional)
 
-Approval is off by default, so reservations are approved immediately and the app has no Approvals page. The backend can still do it. With `app.reservation.auto-approve=false`, a new reservation shows as Waiting for approval and cannot be used at the gate. A manager approves or rejects it through the API (`/api/manager/reservations/pending`, `/{id}/approve`, `/{id}/reject`). Approving checks the space again at that moment. A request nobody reviewed before its window ended becomes Expired. `ReservationApprovalTest` covers this with approval turned on.
+Approval is on by default: a new reservation shows as Waiting for approval and cannot be used at the gate. The manager (or super admin) sees the waiting requests on the Vehicles page, Reservations tab, and on the dashboard, and approves or rejects each one (`/api/manager/reservations/pending`, `/{id}/approve`, `/{id}/reject`). A rejection can carry a reason that the user sees. Approving checks the space again at that moment. A request nobody reviewed before its window ended becomes Expired. To approve automatically again, set `app.reservation.auto-approve=true`. `ReservationApprovalTest` covers the approval flow.
 
 ## Running it
 
@@ -149,7 +160,7 @@ H2 is the default profile and the data is lost when the app stops, so use it onl
 mvn spring-boot:run
 ```
 
-On first start the console prints the super admin username and a random password, once. Copy it. Then open http://localhost:8080.
+On first start the console prints the super admin username and a random password, once. Copy it. Then open http://localhost:8080 on the server computer, or `http://<server address>:8080` from another device.
 
 ### Run with MySQL (profile `local`)
 
@@ -221,14 +232,16 @@ Demo script for the panel (about 5 minutes):
 | Manager and super admin | under `/api/manager`: `dashboard`, `vehicles` (+ `/{id}/approve`, `/reject`, `/revoke`), `reservations` (+ `/pending`, `/{id}/approve`, `/reject`, `/cancel`), `logs`, `logs/export`, `denied`, `penalties`, `users?q=` |
 | Parking manager only | `/api/manager/gate/*`: verify, visitor-entry, override, inside, exit |
 | Super admin only | `/api/manager/users/{id}/reset-password`, `/deactivate`, `/activate`, `/clear-penalties`; `PUT /api/admin/capacity/{area}/{type}` (area is `GENERAL` or `FACULTY`); `/api/admin/staff` and its reset-password, deactivate, activate |
-| Gate hardware (header `X-Device-Key`, only when `DEVICE_API_KEY` is set) | `POST /api/device/gate`, `POST /api/device/heartbeat` |
+| Holidays | `GET /api/holidays` (any logged-in user), `POST /api/manager/holidays`, `DELETE /api/manager/holidays/{date}` (staff) |
+| Course or department | `POST /api/users/me/department-requests`, `GET /api/users/me/department-requests` (students and faculty), `GET /api/admin/department-requests`, `POST /api/admin/department-requests/{id}/approve`, `POST /api/admin/department-requests/{id}/reject` (super admin only) |
+| Gate hardware (header `X-Device-Key`, only when `DEVICE_API_KEY` is set) | `POST /api/device/gate`, `POST /api/device/heartbeat`, `GET /api/device/allowed-plates` |
 | Super admin, only when `DEMO_TIME_CONTROL=true` | `/api/admin/demo/time`, `/time/advance`, `/time/reset`, `/run-penalty-check` |
 
 Staff accounts have no vehicle, so the user endpoints refuse them on purpose.
 
 ## The front end
 
-It is plain HTML, CSS and JavaScript served by the Spring Boot app, so there is nothing extra to install and no second server. Start the backend and open http://localhost:8080.
+It is plain HTML, CSS and JavaScript served by the Spring Boot app, so there is nothing extra to install and no second server. Start the backend, then open http://localhost:8080 on the server computer, or `http://<server address>:8080` from another device.
 
 ```
 src/main/resources/static/
@@ -303,6 +316,7 @@ src/main/resources/static/           the front end
 src/main/resources/db/migration/     Flyway migrations (the schema)
 docs/DATABASE_SETUP.md               MySQL on each laptop
 docs/GATE_SETUP.md                   gate setup step by step (ESP32, cameras, one or two laptops)
+docs/ESP32_SETUP.md                   the team's Arduino IDE walkthrough for the ESP32 board
 docs/HARDWARE.md                     the device API for the hardware team
 docs/PYTHON_SETUP.md                 Python, camera and OCR setup
 esp32/gate_controller/               ESP32 sketch: asks the backend, moves the barrier

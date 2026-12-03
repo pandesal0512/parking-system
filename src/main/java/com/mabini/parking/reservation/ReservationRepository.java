@@ -71,6 +71,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                                      @Param("from") LocalDateTime from,
                                      @Param("to") LocalDateTime to);
 
+    /** Did the system (or the student's "reserve my class days" button) ever book this day? Any status counts, so a removed day stays removed. */
+    @Query("select count(r) > 0 from Reservation r where r.user.id = :userId and r.source = :source "
+            + "and r.startTime >= :from and r.startTime < :to")
+    boolean existsBookedFrom(@Param("userId") Long userId,
+                             @Param("source") com.mabini.parking.common.enums.ReservationSource source,
+                             @Param("from") LocalDateTime from,
+                             @Param("to") LocalDateTime to);
+
     List<Reservation> findByStatusOrderByStartTimeAsc(ReservationStatus status);
 
     List<Reservation> findByStatusAndEndTimeLessThanEqual(ReservationStatus status, LocalDateTime time);
