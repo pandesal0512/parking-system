@@ -1,224 +1,211 @@
 """
-Gate reader: two cameras (IN and OUT), automatic plate reading, no key presses.
+Gate reader service (runs on the gate laptop).
 
-Each camera watches its own lane. When a plate has been read the same way twice in a row, it is sent
-to the backend, and the screen shows OPEN BARRIER or KEEP CLOSED. The same plate is not sent again for
-15 seconds. Press Q in a camera window to quit.
+The ESP32-S3 camera board at each lane reads the driver's RFID tag, takes a picture and sends both here over Wi-Fi.
+This program reads the plate from the picture (OCR), asks the backend whether the vehicle may pass (the plate and the
+tag are checked together), and answers the board with open or closed. The backend makes every decision.
 
 Run (the backend must be running):
-    python tools/plate_gate.py                      camera 0 = IN, camera 1 = OUT
-    python tools/plate_gate.py --in-cam 1 --out-cam 2
-    python tools/plate_gate.py --out-cam -1         only one camera: press I to switch it between IN and OUT
-    python tools/plate_gate.py --esp32 COM5         send the plates to the ESP32 over USB (it asks the backend and moves the barrier)
-    python tools/plate_gate.py --list-cameras       shows which camera numbers work (to tell the laptop cam from the USB cam)
-    python tools/plate_gate.py --in-cam http://192.168.1.23:8080/video --out-cam 0
-                                                    a phone as the IN camera (its video address, see docs/GATE_SETUP.md)
+    python tools/plate_gate.py                         listen on port 8090
+    python tools/plate_gate.py --port 8091 --backend http://192.168.1.20:8080
 
-The key must equal DEVICE_API_KEY on the backend. Put it in the DEVICE_API_KEY environment variable
-(IntelliJ: Run configuration > Environment variables), or the script asks for it when it starts.
+Try it without any hardware (reads one picture, asks the backend, prints the answer):
+    python tools/plate_gate.py --test-image car.jpg --rfid 04A3B2C1 --direction IN
+    python tools/plate_gate.py --test-image car.jpg --plate ABC1234 --rfid 04A3B2C1    skip the OCR, use this plate
+
+What the board sends (HTTP, to this laptop):
+    POST /read        body = the JPEG picture
+                      headers: X-Direction: IN | OUT      X-Device-Id: gate-entry      X-Rfid: 04A3B2C1 (empty if none)
+                               X-Reader-Token: <READER_TOKEN>  (only checked when READER_TOKEN is set on the laptop)
+                      answer:  {"allowed": true, "message": "Entry recorded...", "plate": "ABC1234", "reason": "..."}
+    POST /heartbeat   headers: X-Device-Id, X-Reader-Token     (the board's "I am alive"; passed on to the backend)
+    GET  /health      answer {"ok": true}
+
+The device key must equal DEVICE_API_KEY on the backend. Put it in the DEVICE_API_KEY environment variable,
+or the program asks for it when it starts. READER_TOKEN is an optional second secret shared with the boards.
 """
 import argparse
+import hmac
 import json
 import os
+import re
 import sys
 import threading
-import time
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import cv2
+from plate_logic import board_answer, build_gate_payload, clean, normalize_tag, pick_plate
 
-from plate_logic import Debouncer, EspLink, parse_camera, pick_plate
-
-GREEN, RED, WHITE, YELLOW = (0, 255, 0), (0, 0, 255), (255, 255, 255), (255, 255, 0)
-
-
-class Lane:
-    """One camera, one direction, one device id (it shows up as its own light on the Gate page)."""
-
-    def __init__(self, name, direction, device_id, camera_index):
-        self.name = name
-        self.direction = direction
-        self.device_id = device_id
-        self.camera_index = camera_index
-        self.frame = None                 # newest picture from the camera
-        self.lock = threading.Lock()
-        self.debouncer = Debouncer(confirm=2, cooldown=15.0)
-        self.plate_text = ""
-        self.decision = "Waiting for a plate..."
-        self.decision_color = WHITE
+MAX_IMAGE_BYTES = 3 * 1024 * 1024
+DEVICE_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+DIRECTIONS = ("IN", "OUT")
 
 
-def post(backend, key, path, payload):
+class RequestError(Exception):
+    """The board's request was wrong (bad direction, bad tag...). Becomes an HTTP 400 with this message."""
+
+
+def post_backend(backend, key, path, payload):
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
-        backend + path, data=body, method="POST",
+        backend.rstrip("/") + path, data=body, method="POST",
         headers={"Content-Type": "application/json", "X-Device-Key": key})
-    with urllib.request.urlopen(req, timeout=5) as resp:
+    with urllib.request.urlopen(req, timeout=8) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def check_plate(backend, key, lane, plate):
+def ask_backend(backend, key, payload):
+    """POST /api/device/gate. A refusal is a normal answer; only network or key problems become a made-up refusal."""
     try:
-        return post(backend, key, "/api/device/gate",
-                    {"deviceId": lane.device_id, "identifier": plate, "direction": lane.direction})
-    except urllib.error.HTTPError as e:   # must come before URLError (it is a subclass)
-        return {"allowed": False, "message": f"Server refused the request ({e.code}). Check the device key."}
-    except (urllib.error.URLError, TimeoutError):
-        return {"allowed": False, "message": "Backend not reachable. Use the manual gate."}
+        return post_backend(backend, key, "/api/device/gate", payload)
+    except urllib.error.HTTPError as e:  # must come before URLError (it is a subclass)
+        return {"allowed": False, "reason": "SERVER_ERROR",
+                "message": f"Server refused the request ({e.code}). Check the device key."}
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return {"allowed": False, "reason": "BACKEND_DOWN", "message": "Backend not reachable. Use the manual gate."}
 
 
-def handle_frame(lane, results, send):
-    """One OCR result for one lane. `send(lane, plate)` asks the backend. Returns the answer, or None."""
-    plate = lane.debouncer.feed(pick_plate(results))
-    if plate is None:
-        return None
-    answer = send(lane, plate)
-    allowed = answer.get("allowed", False)
-    message = answer.get("message") or answer.get("reason") or ""
-    lane.plate_text = plate
-    lane.decision = ("OPEN BARRIER - " if allowed else "KEEP CLOSED - ") + message
-    lane.decision_color = GREEN if allowed else RED
-    print(f"[{lane.name}] Read: {plate} | {'ALLOWED' if allowed else 'REFUSED'} | {message}", flush=True)
-    return answer
+def handle_read(image, direction, device_id, tag_text, ocr, send, plate_override=None):
+    """
+    One tap at the gate. `image` is the JPEG (bytes), `ocr(image)` returns what easyocr's readtext returns,
+    `send(payload)` asks the backend. Returns the answer for the board.
+    """
+    direction = (direction or "").strip().upper()
+    if direction not in DIRECTIONS:
+        raise RequestError("X-Direction must be IN or OUT.")
+    if not DEVICE_ID_PATTERN.match(device_id or ""):
+        raise RequestError("X-Device-Id may contain letters, numbers, dot, underscore and dash (max 40).")
+    tag = normalize_tag(tag_text)
+    if tag is None:
+        raise RequestError("X-Rfid is not a valid tag (hex letters and digits only).")
+
+    plate = clean(plate_override) if plate_override else None
+    if plate is None and image:
+        plate = pick_plate(ocr(image))
+    if not plate and not tag:
+        return {"allowed": False, "reason": "NO_READ", "plate": "",
+                "message": "No plate and no tag were read. Try again."}
+    return board_answer(send(build_gate_payload(device_id, direction, plate, tag)), plate)
 
 
-def ocr_worker(lanes, reader, send, stop):
-    """Takes the newest picture from each camera in turn. One reader is shared, so cameras take turns."""
-    while not stop.is_set():
-        did_work = False
-        for lane in lanes:
-            with lane.lock:
-                frame = None if lane.frame is None else lane.frame.copy()
-            if frame is None:
-                continue
-            did_work = True
+def make_handler(ocr, send, heartbeat, reader_token):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "GateReader"
+
+        def log_message(self, fmt, *args):  # one clean line per read is printed by do_POST instead
+            pass
+
+        def _json(self, status, body):
+            data = json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _token_ok(self):
+            if not reader_token:
+                return True
+            given = self.headers.get("X-Reader-Token", "")
+            return hmac.compare_digest(given.encode("utf-8"), reader_token.encode("utf-8"))
+
+        def do_GET(self):
+            if self.path == "/health":
+                self._json(200, {"ok": True})
+            else:
+                self._json(404, {"message": "Not found."})
+
+        def do_POST(self):
+            if not self._token_ok():
+                self._json(401, {"allowed": False, "message": "Wrong reader token."})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_IMAGE_BYTES:
+                self._json(413, {"allowed": False, "message": "The picture is too large."})
+                return
+            body = self.rfile.read(length) if length else b""
+            device_id = self.headers.get("X-Device-Id", "")
             try:
-                small = cv2.resize(frame, None, fx=0.5, fy=0.5)   # a quarter of the pixels, so OCR is much faster
-                handle_frame(lane, reader.readtext(small), send)
-            except Exception as e:                      # a bad frame must not stop the reader
-                print(f"[{lane.name}] reading failed: {e}", flush=True)
-        if not did_work:
-            time.sleep(0.2)
+                if self.path == "/heartbeat":
+                    if not DEVICE_ID_PATTERN.match(device_id):
+                        raise RequestError("X-Device-Id is missing or not valid.")
+                    heartbeat(device_id)
+                    self._json(200, {"ok": True})
+                elif self.path == "/read":
+                    if not body:
+                        raise RequestError("The picture is missing (send the JPEG as the request body).")
+                    answer = handle_read(body, self.headers.get("X-Direction"), device_id,
+                                         self.headers.get("X-Rfid", ""), ocr, send)
+                    print(f"[{device_id}] plate={answer['plate'] or '-'} tag={self.headers.get('X-Rfid', '') or '-'} | "
+                          f"{'ALLOWED' if answer['allowed'] else 'REFUSED'} | {answer['message']}", flush=True)
+                    self._json(200, answer)
+                else:
+                    self._json(404, {"message": "Not found."})
+            except RequestError as e:
+                self._json(400, {"allowed": False, "message": str(e)})
+            except Exception as e:  # a bad picture must not stop the reader
+                print(f"[{device_id}] reading failed: {e}", flush=True)
+                self._json(500, {"allowed": False, "message": "The reader could not process the picture."})
+
+    return Handler
 
 
-def heartbeat_worker(lanes, backend, key, stop):
-    """Tells the backend every 10 seconds that each camera is alive (the Online light on the Gate page)."""
-    while not stop.is_set():
-        for lane in lanes:
-            try:
-                post(backend, key, "/api/device/heartbeat", {"deviceId": lane.device_id})
-            except Exception:
-                pass
-        stop.wait(10)
+def load_ocr():
+    import easyocr
+    print("Loading the plate reader (the first run downloads its model)...", flush=True)
+    reader = easyocr.Reader(["en"], gpu=False)
+    lock = threading.Lock()  # one picture at a time: the model is shared by both lanes
 
+    def ocr(image):
+        with lock:
+            return reader.readtext(image)  # easyocr accepts the JPEG bytes directly
 
-def draw(image, lane, single=False):
-    lines = [(f"{lane.name} camera", WHITE), (f"Plate: {lane.plate_text or '-'}", YELLOW),
-             (lane.decision, lane.decision_color), ("Reads automatically.   Q = quit" + ("   I = IN/OUT" if single else ""), WHITE)]
-    y = 40
-    for text, color in lines:
-        cv2.putText(image, text, (20, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-        y += 40
-
-
-def open_camera(source):
-    """source is a camera number (USB or laptop camera) or a video address (a phone on the Wi-Fi)."""
-    if isinstance(source, str):
-        cam = cv2.VideoCapture(source)          # a network stream: the phone sends its own picture size
-        cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)     # keep only the newest picture, so the reader is not behind
-        return cam if cam.isOpened() else None
-    cam = cv2.VideoCapture(source, cv2.CAP_DSHOW)
-    cam.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-    return cam if cam.isOpened() else None
+    return ocr
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Two-camera automatic gate reader")
+    parser = argparse.ArgumentParser(description="Gate reader service for the ESP32-S3 camera boards")
     parser.add_argument("--backend", default=os.environ.get("PARKING_BACKEND", "http://localhost:8080"))
-    parser.add_argument("--in-cam", type=parse_camera, default=0,
-                        help="camera for the entrance: a number, or a phone's video address like http://IP:8080/video (-1 = none)")
-    parser.add_argument("--out-cam", type=parse_camera, default=1,
-                        help="camera for the exit: a number, or a phone's video address (-1 = none)")
-    parser.add_argument("--esp32", metavar="PORT", help="USB port of the ESP32 (for example COM5). The ESP32 then asks the "
-                                                        "backend, opens the barrier and sends the heartbeat. Without this the script asks the backend itself.")
-    parser.add_argument("--list-cameras", action="store_true", help="show which camera numbers can be opened, then exit")
+    parser.add_argument("--port", type=int, default=8090, help="port the boards send their pictures to (default 8090)")
+    parser.add_argument("--test-image", metavar="FILE",
+                        help="try one picture without a board, print the answer and exit")
+    parser.add_argument("--rfid", default="", help="with --test-image: the RFID tag to send, for example 04A3B2C1")
+    parser.add_argument("--direction", default="IN", help="with --test-image: IN or OUT")
+    parser.add_argument("--device-id", default="gate-test", help="with --test-image: the device name")
+    parser.add_argument("--plate", help="with --test-image: use this plate and skip the OCR")
     args = parser.parse_args()
 
-    if args.list_cameras:
-        for index in range(5):
-            cam = open_camera(index)
-            print(f"Camera {index}: {'works' if cam else 'not found'}")
-            if cam:
-                cam.release()
-        print("Usually 0 is the laptop camera and 1 is the USB camera. If they are the wrong way round, "
-              "use --in-cam 1 --out-cam 0. A phone is not in this list: give its address to --in-cam or --out-cam.")
+    key = os.environ.get("DEVICE_API_KEY") or input("Device key (DEVICE_API_KEY of the backend): ").strip()
+    if not key:
+        sys.exit("A device key is needed.")
+    send = lambda payload: ask_backend(args.backend, key, payload)
+
+    if args.test_image:
+        with open(args.test_image, "rb") as f:
+            image = f.read()
+        ocr = (lambda _image: []) if args.plate else load_ocr()
+        try:
+            answer = handle_read(image, args.direction, args.device_id, args.rfid, ocr, send, plate_override=args.plate)
+        except RequestError as e:
+            sys.exit(str(e))
+        print(json.dumps(answer, indent=2))
         return
 
-    key = ""
-    if not args.esp32:        # with an ESP32 the key lives in the ESP32 sketch, not here
-        key = os.environ.get("DEVICE_API_KEY") or input("Device key (DEVICE_API_KEY of the backend): ").strip()
-        if not key:
-            sys.exit("A device key is needed.")
+    def heartbeat(device_id):
+        try:
+            post_backend(args.backend, key, "/api/device/heartbeat", {"deviceId": device_id})
+        except Exception:
+            pass
 
-    import easyocr    # loaded here because it is slow to import
-
-    wanted = [Lane("IN", "IN", "gate-entry", args.in_cam), Lane("OUT", "OUT", "gate-exit", args.out_cam)]
-    cams, lanes = {}, []
-    for lane in wanted:
-        if lane.camera_index == -1:
-            continue
-        cam = open_camera(lane.camera_index)
-        if cam is None:
-            print(f"{lane.name} camera ({lane.camera_index}) not found. Close other apps that use it, "
-                  "and for a phone check that the app is running and on the same Wi-Fi. Skipping it.")
-            continue
-        cams[lane.name] = cam
-        lanes.append(lane)
-    if not lanes:
-        sys.exit("No camera could be opened.")
-
-    if len(lanes) == 1:
-        print(f"Only one camera is working, so it is the {lanes[0].name} camera. Press I to switch it between IN and OUT.")
-    print("Loading the plate reader (the first run downloads its model)...", flush=True)
-    reader = easyocr.Reader(["en"], gpu=False)
-
-    stop = threading.Event()
-    if args.esp32:
-        send = EspLink.open(args.esp32).check
-        print(f"Plates go to the ESP32 on {args.esp32}.", flush=True)
-    else:
-        send = lambda lane, plate: check_plate(args.backend, key, lane, plate)
-        threading.Thread(target=heartbeat_worker, args=(lanes, args.backend, key, stop), daemon=True).start()
-    threading.Thread(target=ocr_worker, args=(lanes, reader, send, stop), daemon=True).start()
-    print("Ready. Hold a plate in front of a camera.", flush=True)
-
-    while not stop.is_set():
-        for lane in lanes:
-            ok, frame = cams[lane.name].read()
-            if not ok:
-                continue
-            with lane.lock:
-                lane.frame = frame            # the reader looks at the clean picture, without the overlay
-            shown = frame.copy()
-            draw(shown, lane, single=len(lanes) == 1)
-            cv2.imshow("Gate camera" if len(lanes) == 1 else f"Gate {lane.name}", shown)
-        key_pressed = cv2.waitKey(1) & 0xFF
-        if key_pressed == ord("q"):
-            stop.set()
-        if key_pressed == ord("i") and len(lanes) == 1:     # one camera must serve both directions
-            lane = lanes[0]
-            old_name = lane.name
-            lane.direction = "OUT" if lane.direction == "IN" else "IN"
-            lane.name = lane.direction
-            cams[lane.name] = cams.pop(old_name)     # the camera must be found under its new name too
-            lane.device_id = "gate-entry" if lane.direction == "IN" else "gate-exit"
-            lane.decision, lane.decision_color = "Waiting for a plate...", WHITE
-
-    for cam in cams.values():
-        cam.release()
-    cv2.destroyAllWindows()
+    token = os.environ.get("READER_TOKEN", "")
+    server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(load_ocr(), send, heartbeat, token))
+    print(f"Ready. Boards send their pictures to http://<this laptop's address>:{args.port}/read"
+          + ("" if token else "   (no READER_TOKEN set: anyone on the Wi-Fi can send pictures)"), flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
 
 
 if __name__ == "__main__":

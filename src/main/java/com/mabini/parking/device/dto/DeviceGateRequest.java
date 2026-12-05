@@ -17,9 +17,13 @@ public record DeviceGateRequest(
                 message = "deviceId may contain letters, numbers, dot, underscore and dash (max 40).")
         String deviceId,
 
-        @NotBlank(message = "Plate number is required.")
+        /** The plate the camera read. Optional, but the plate or the tag must be present. */
         @Size(max = 30, message = "Plate number is too long.")
         String identifier,
+
+        /** The RFID tag the reader read (hex). Optional. */
+        @Size(max = 40, message = "The tag id is too long.")
+        String rfidTag,
 
         @NotNull(message = "Direction is required (IN or OUT).")
         Direction direction) {

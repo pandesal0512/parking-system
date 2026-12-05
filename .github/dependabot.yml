@@ -1,0 +1,12 @@
+# Opens a pull request when a Maven library or a GitHub Action has a new version.
+# Review and merge them; run the tests first (mvn test).
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

@@ -1,5 +1,6 @@
 package com.mabini.parking.user;
 
+import com.mabini.parking.auth.PasswordPolicy;
 import com.mabini.parking.common.PasswordGenerator;
 import com.mabini.parking.common.enums.Role;
 import com.mabini.parking.config.AppProperties;
@@ -50,8 +51,8 @@ public class AdminSeeder implements ApplicationRunner {
         if (password == null || password.isBlank()) {
             password = PasswordGenerator.random(16);
             generated = true;
-        } else if (password.length() < 8) {
-            throw new IllegalStateException("app.seed-admin.password must be at least 8 characters.");
+        } else if (PasswordPolicy.problem(password) != null) {
+            throw new IllegalStateException("app.seed-admin.password: " + PasswordPolicy.problem(password));
         }
 
         User admin = new User();
@@ -89,9 +90,9 @@ public class AdminSeeder implements ApplicationRunner {
             return;
         }
         String password = props.seedAdmin().password();
-        if (password == null || password.length() < 8) {
+        if (PasswordPolicy.problem(password) != null) {
             throw new IllegalStateException(
-                    "app.seed-admin.reset-password is on, so app.seed-admin.password (at least 8 characters) is required.");
+                    "app.seed-admin.reset-password is on, so a valid app.seed-admin.password is required: " + PasswordPolicy.problem(password));
         }
         String username = props.seedAdmin().username().trim().toLowerCase();
         User admin = users.findByUsername(username)

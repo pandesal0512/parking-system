@@ -1,13 +1,16 @@
 package com.mabini.parking.vehicle;
 
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.common.Identifiers;
 import com.mabini.parking.common.enums.ReservationStatus;
+import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.common.enums.VehicleStatus;
 import com.mabini.parking.common.exception.ApiException;
-import com.mabini.parking.config.AppProperties;
+import com.mabini.parking.settings.RuntimeSettings;
 import com.mabini.parking.log.AccessLogRepository;
 import com.mabini.parking.reservation.Reservation;
 import com.mabini.parking.reservation.ReservationRepository;
+import com.mabini.parking.schedule.RegistrationCardRepository;
 import com.mabini.parking.user.User;
 import com.mabini.parking.user.UserRepository;
 import com.mabini.parking.vehicle.dto.VehicleRequest;
@@ -27,15 +30,19 @@ public class VehicleService {
     private final UserRepository users;
     private final ReservationRepository reservations;
     private final AccessLogRepository logs;
-    private final AppProperties props;
+    private final RegistrationCardRepository cards;
+    private final RuntimeSettings props;
     private final Clock clock;
+    private final AuditService audit;
 
     public VehicleService(VehicleRepository vehicles, UserRepository users, ReservationRepository reservations,
-                          AccessLogRepository logs, AppProperties props, Clock clock) {
+                          AccessLogRepository logs, RegistrationCardRepository cards, RuntimeSettings props, Clock clock, AuditService audit) {
+        this.audit = audit;
         this.vehicles = vehicles;
         this.users = users;
         this.reservations = reservations;
         this.logs = logs;
+        this.cards = cards;
         this.props = props;
         this.clock = clock;
     }
@@ -56,6 +63,11 @@ public class VehicleService {
         if (user.isRegistrationBanned()) {
             throw ApiException.forbidden("REGISTRATION_BANNED",
                     "You are no longer allowed to register a vehicle. Contact the parking office.");
+        }
+        // Students register their vehicle together with their registration card (it carries the class schedule).
+        if (props.cards().required() && user.getUserType() == UserType.STUDENT && !cards.existsByUserId(userId)) {
+            throw ApiException.conflict("CARD_REQUIRED",
+                    "Upload your registration card before registering your vehicle.");
         }
         if (vehicles.findByOwnerId(userId).isPresent()) {
             throw ApiException.conflict("VEHICLE_ALREADY_REGISTERED",
@@ -148,6 +160,7 @@ public class VehicleService {
         Vehicle vehicle = find(vehicleId);
         requireStatus(vehicle, VehicleStatus.PENDING, VehicleStatus.REJECTED, VehicleStatus.REVOKED);
         review(vehicle, VehicleStatus.APPROVED, staffId);
+        audit.record("VEHICLE_APPROVED", "VEHICLE", vehicleId, vehicle.getIdentifier());
         return VehicleResponse.from(vehicle);
     }
 
@@ -156,6 +169,7 @@ public class VehicleService {
         Vehicle vehicle = find(vehicleId);
         requireStatus(vehicle, VehicleStatus.PENDING);
         review(vehicle, VehicleStatus.REJECTED, staffId);
+        audit.record("VEHICLE_REJECTED", "VEHICLE", vehicleId, vehicle.getIdentifier());
         return VehicleResponse.from(vehicle);
     }
 
@@ -165,12 +179,37 @@ public class VehicleService {
         Vehicle vehicle = find(vehicleId);
         requireStatus(vehicle, VehicleStatus.APPROVED);
         review(vehicle, VehicleStatus.REVOKED, staffId);
+        audit.record("VEHICLE_REVOKED", "VEHICLE", vehicleId, vehicle.getIdentifier());
 
         LocalDateTime now = LocalDateTime.now(clock);
         for (Reservation r : reservations.findByVehicleIdAndStatusIn(vehicle.getId(), ReservationStatus.OPEN)) {
             r.setStatus(ReservationStatus.CANCELLED);
             r.setCancelledAt(now);
         }
+        return VehicleResponse.from(vehicle);
+    }
+
+    /**
+     * The super admin puts an RFID tag on a vehicle (or removes it with an empty value). One tag belongs to one vehicle.
+     */
+    @Transactional
+    public VehicleResponse setRfidTag(Long vehicleId, String rawTag) {
+        Vehicle vehicle = find(vehicleId);
+        String tag = Identifiers.normalizeTag(rawTag);
+        if (tag.isEmpty()) {
+            vehicle.setRfidTag(null);
+            audit.record("VEHICLE_RFID_CLEARED", "VEHICLE", vehicleId, vehicle.getIdentifier());
+            return VehicleResponse.from(vehicle);
+        }
+        if (!Identifiers.isValidTag(tag)) {
+            throw ApiException.badRequest("INVALID_RFID_TAG",
+                    "The tag id must be 4 to 32 letters A-F and numbers, for example 04A3B2C1.");
+        }
+        if (vehicles.existsByRfidTagAndIdNot(tag, vehicleId)) {
+            throw ApiException.conflict("RFID_IN_USE", "This tag is already on another vehicle.");
+        }
+        vehicle.setRfidTag(tag);
+        audit.record("VEHICLE_RFID_SET", "VEHICLE", vehicleId, vehicle.getIdentifier() + " tag ending " + tag.substring(Math.max(0, tag.length() - 4)));
         return VehicleResponse.from(vehicle);
     }
 

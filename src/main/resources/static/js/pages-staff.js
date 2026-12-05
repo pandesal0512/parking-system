@@ -14,6 +14,15 @@
     const VEHICLE_TONE = { APPROVED: 'good', PENDING: 'wait', REJECTED: 'bad', REVOKED: 'bad' };
     const RESERVATION_TONE = { PENDING: 'wait', ACTIVE: 'good', REJECTED: 'bad', EXPIRED: '', COMPLETED: '', CANCELLED: '', NO_SHOW: 'bad' };
 
+    /** Where a reservation came from, and the reason a student gave for parking outside their class schedule. */
+    function reservationDetails(r) {
+        if (r.source !== 'SCHEDULE' && !r.reason) return '';
+        return el('span', {},
+            r.source === 'SCHEDULE' ? badge(label('reservationSource', r.source), 'good') : null,
+            r.source === 'SCHEDULE' && r.reason ? el('br') : null,
+            r.reason ? el('span', {class: 'soft'}, 'Reason: ' + r.reason) : null);
+    }
+
     function ownerCell(name, username) {
         return el('span', {}, name, el('br'), el('span', { class: 'soft' }, '@' + username));
     }
@@ -90,8 +99,17 @@
                     el('p', { class: 'soft' }, t.available + ' free. ' + t.reservedNow + ' reserved right now.'));
             });
 
+            const pendingReservationsLine = d.pendingReservations > 0
+                ? el('span', {class: 'drill-head'}, String(d.pendingReservations), ' ',
+                    el('a', {href: '#manage-reservations', class: 'btn small quiet'}, 'Review them'))
+                : '0';
+            // Vehicles are approved by the super admin, so only the super admin gets the link.
             const pendingLine = d.pendingVehicles > 0
-                ? el('span', { class: 'drill-head' }, String(d.pendingVehicles), ' ', el('a', { href: '#vehicle-review', class: 'btn small quiet' }, 'Review them'))
+                ? el('span', {class: 'drill-head'}, String(d.pendingVehicles),
+                    me.role === 'SUPER_ADMIN' ? [' ', el('a', {
+                        href: '#approvals',
+                        class: 'btn small quiet'
+                    }, 'Review them')] : '')
                 : '0';
 
             body.replaceChildren(
@@ -103,7 +121,8 @@
                     drillFact('entered', 'Vehicles that entered', d.entriesToday),
                     drillFact('overstay', 'Vehicles inside past their reservation', d.overstayingNow),
                     drillFact('refused', 'Entries refused', d.deniedToday),
-                    fact('Vehicles waiting for approval', pendingLine)),
+                    fact('Vehicles waiting for approval', pendingLine),
+                    fact('Reservations waiting for approval', pendingReservationsLine)),
                 el('p', { class: 'soft updated' }, 'Updated ' + UI.formatTime(UI.now()) + '. This page refreshes every 10 seconds.'));
         }
 
@@ -416,15 +435,17 @@
     };
 
     /* =====================================================================
-       Reservations (all users, one day at a time; approved automatically)
+       Reservations: requests waiting for a decision first, then any day by status
        ===================================================================== */
     Pages.managerReservations = function (me, root) {
         root.append(el('h1', {}, 'Reservations'));
         const dateField = field('date', 'Day', 'date', { required: false, value: UI.toDateInputValue(UI.now()) });
         const statusField = field('status', 'Status', 'select', {
-            required: false, value: 'ACTIVE',
+            required: false, value: 'PENDING',
             options: [
+                {value: 'PENDING', label: 'Waiting for approval'},
                 { value: 'ACTIVE', label: 'Approved' },
+                {value: 'REJECTED', label: 'Rejected'},
                 { value: 'EXPIRED', label: 'Expired' },
                 { value: 'COMPLETED', label: 'Completed' },
                 { value: 'CANCELLED', label: 'Cancelled' },
@@ -440,25 +461,65 @@
         async function load() {
             slot.replaceChildren(loading());
             try {
+                const waiting = statusSelect.value === 'PENDING';
+                dateField.hidden = waiting;           // waiting requests are listed whatever day they are for
                 const params = new URLSearchParams();
                 if (dateInput.value) params.set('date', dateInput.value);
                 if (statusSelect.value) params.set('status', statusSelect.value);
-                const items = await Api.get('/api/manager/reservations?' + params.toString());
+                const items = waiting
+                    ? await Api.get('/api/manager/reservations/pending')
+                    : await Api.get('/api/manager/reservations?' + params.toString());
                 const rows = items.map((r) => [
                     UI.formatRange(r.start, r.end),
                     ownerCell(r.ownerName, r.ownerUsername),
                     r.identifier,
                     label('vehicleType', r.vehicleType),
+                    reservationDetails(r),
                     badge(label('reservationStatus', r.status), RESERVATION_TONE[r.status]),
-                    r.status === 'ACTIVE'
-                        ? el('button', { type: 'button', class: 'btn small quiet', onclick: (e) => cancel(r, e.currentTarget) }, 'Cancel')
-                        : ''
+                    r.status === 'PENDING'
+                        ? el('div', {class: 'actions'},
+                            el('button', {
+                                type: 'button',
+                                class: 'btn small',
+                                onclick: (e) => decide(r, 'approve', e.currentTarget)
+                            }, 'Approve'),
+                            el('button', {
+                                type: 'button',
+                                class: 'btn small quiet',
+                                onclick: (e) => decide(r, 'reject', e.currentTarget)
+                            }, 'Reject'))
+                        : r.status === 'ACTIVE'
+                            ? el('button', {
+                                type: 'button',
+                                class: 'btn small quiet',
+                                onclick: (e) => cancel(r, e.currentTarget)
+                            }, 'Cancel')
+                            : ''
                 ]);
-                slot.replaceChildren(table(['When', 'Owner', 'Plate', 'Type', 'Status', ''], rows,
-                    'No reservations match.'));
+                slot.replaceChildren(table(['When', 'Owner', 'Plate', 'Type', 'Details', 'Status', ''], rows,
+                    waiting ? 'No reservations are waiting for approval.' : 'No reservations match.'));
             } catch (err) {
                 slot.replaceChildren(notice(err.message, 'error'));
             }
+        }
+
+        /** Approve, or reject with an optional reason that the owner will see. */
+        async function decide(reservation, action, button) {
+            let body;
+            if (action === 'reject') {
+                const note = window.prompt('Reject the reservation of ' + reservation.ownerName + ' (' + reservation.identifier
+                    + ')? You can give a reason that they will see (optional).', '');
+                if (note === null) return;
+                body = {note: note.trim() || null};
+            }
+            await busy(button, async () => {
+                try {
+                    await Api.post('/api/manager/reservations/' + reservation.id + '/' + action, body);
+                } catch (err) {
+                    window.alert(err.message);
+                }
+                load();
+            });
         }
 
         async function cancel(reservation, button) {
@@ -569,6 +630,140 @@
     /* =====================================================================
        Capacity (super admin)
        ===================================================================== */
+    /* =====================================================================
+       Closed days (holidays, floods, local suspensions)
+       ===================================================================== */
+    Pages.closedDays = function (me, root) {
+        root.append(el('h1', {}, 'Closed days'));
+        root.append(el('p', {class: 'soft intro'},
+            'Days when parking cannot be reserved. Philippine holidays are already closed (crossed out). '
+            + 'Tap a day, or the first and last day of a run, then close it for something unplanned like a flood or a local holiday. '
+            + 'Tap a crossed-out day to open it again.'));
+
+        const box = errorBox();
+        const done = el('div', {class: 'notice', role: 'status', hidden: true});
+        const calSlot = el('div', {}, loading());
+        const summary = el('p', {class: 'soft', role: 'status'});
+        const cancelBox = el('input', {
+            type: 'checkbox',
+            id: 'cancel-existing',
+            name: 'cancel-existing',
+            checked: true
+        });
+        const form = el('form', {novalidate: true, class: 'closed-form'},
+            box, done, calSlot,
+            summary,
+            field('name', 'Reason', 'text', {
+                required: false,
+                attrs: {maxlength: 100, placeholder: 'Flood, class suspension...'}
+            }),
+            el('label', {class: 'check-row', for: 'cancel-existing'}, cancelBox,
+                ' Also cancel reservations already made for the closed days (their owners see the reason, and nobody is penalised)'),
+            el('div', {class: 'actions'},
+                el('button', {type: 'submit', class: 'btn', id: 'close-days'}, 'Close days'),
+                el('button', {type: 'button', class: 'btn quiet', id: 'reopen-days'}, 'Open days again')));
+        const slot = el('div', {}, loading());
+        root.append(form, el('h2', {class: 'section'}, 'Upcoming closed days'), slot);
+
+        let closed = new Map();
+        let cal = null;
+        const closeButton = form.querySelector('#close-days');
+        const reopenButton = form.querySelector('#reopen-days');
+
+        function selection() {
+            const days = cal ? cal.days().filter((d) => d.getDay() !== 0) : [];   // Sundays are always closed
+            return {
+                toClose: days.filter((d) => !closed.has(Pages.isoDay(d))),
+                toOpen: days.filter((d) => closed.has(Pages.isoDay(d)))
+            };
+        }
+
+        function refreshControls() {
+            const {toClose, toOpen} = selection();
+            closeButton.disabled = toClose.length === 0;
+            reopenButton.disabled = toOpen.length === 0;
+            closeButton.textContent = toClose.length > 1 ? 'Close ' + toClose.length + ' days' : 'Close day';
+            reopenButton.textContent = toOpen.length > 1 ? 'Open ' + toOpen.length + ' days again' : 'Open day again';
+            const total = toClose.length + toOpen.length;
+            summary.textContent = total === 0 ? 'No day selected.'
+                : (toClose.length ? toClose.length + ' to close' : '') + (toClose.length && toOpen.length ? ', ' : '')
+                + (toOpen.length ? toOpen.length + ' to open again' : '') + '.';
+        }
+
+        function drawCalendar() {
+            const now = UI.now();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            cal = Pages.rangeCalendar(today, refreshControls, closed, {
+                daysAhead: 365, pickClosed: true,
+                hint: 'Tap a day to select it. For several days in a row, tap the first day, then the last day. Crossed-out days are closed.'
+            });
+            calSlot.replaceChildren(cal.element);
+            refreshControls();
+        }
+
+        async function load() {
+            try {
+                const items = await Api.get('/api/holidays');
+                closed = new Map(items.map((h) => [h.date, h.name]));
+                drawCalendar();
+                const rows = items.map((h) => [UI.formatDate(h.date + 'T00:00:00'), h.name]);
+                slot.replaceChildren(table(['Day', 'Reason'], rows, 'No closed days coming up.'));
+            } catch (err) {
+                slot.replaceChildren(notice(err.message, 'error'));
+                calSlot.replaceChildren();
+            }
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            clearErrors(form, box);
+            done.hidden = true;
+            const name = form.elements.name.value.trim();
+            const {toClose} = selection();
+            if (toClose.length === 0) return;
+            if (!name) {
+                showErrors(form, box, 'Give a reason, for example "Flood".', {name: 'Required.'});
+                return;
+            }
+            await busy(closeButton, async () => {
+                let cancelled = 0;
+                try {
+                    for (const day of toClose) {
+                        const added = await Api.post('/api/manager/holidays',
+                            {date: Pages.isoDay(day), name, cancelReservations: cancelBox.checked});
+                        cancelled += added.cancelledReservations;
+                    }
+                    done.textContent = (toClose.length === 1 ? Pages.dayShort(toClose[0]) + ' is closed.' : toClose.length + ' days are closed.')
+                        + (cancelled > 0 ? ' ' + cancelled + ' reservation' + (cancelled === 1 ? ' was' : 's were') + ' cancelled.' : '');
+                    done.hidden = false;
+                    form.elements.name.value = '';
+                } catch (err) {
+                    showErrors(form, box, err.message, {});
+                }
+                await load();
+            });
+        });
+
+        reopenButton.addEventListener('click', async () => {
+            const {toOpen} = selection();
+            if (toOpen.length === 0) return;
+            clearErrors(form, box);
+            done.hidden = true;
+            if (!window.confirm('Open ' + toOpen.length + (toOpen.length === 1 ? ' day' : ' days') + ' for reservations again?')) return;
+            await busy(reopenButton, async () => {
+                try {
+                    for (const day of toOpen) await Api.del('/api/manager/holidays/' + Pages.isoDay(day));
+                    done.textContent = toOpen.length === 1 ? Pages.dayShort(toOpen[0]) + ' is open again.' : toOpen.length + ' days are open again.';
+                    done.hidden = false;
+                } catch (err) {
+                    showErrors(form, box, err.message, {});
+                }
+                await load();
+            });
+        });
+        load();
+    };
+
     Pages.capacity = function (me, root) {
         root.append(el('h1', {}, 'Capacity'));
         root.append(el('p', { class: 'soft intro' },

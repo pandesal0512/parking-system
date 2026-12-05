@@ -1,0 +1,314 @@
+/*
+ * Super admin: Admin settings, everything in one page.
+ * A list of sections on the left, one card per section on the right, and a bar at the bottom that appears
+ * when something has changed. Capacity numbers and the switches below are saved together with "Save changes".
+ *   GET/PUT /api/admin/settings       the numbers and switches (reservations, penalties, gate, cards)
+ *   GET/PUT /api/admin/capacity/...   spaces per area and vehicle type
+ *   GET /api/manager/dashboard        how many vehicles are inside, and which gate boards are online
+ * Staff accounts and the Audit log are the existing pages, shown inside their own cards.
+ */
+(function () {
+    'use strict';
+
+    const { el, notice, badge, loading, label } = UI;
+    const Pages = (window.Pages = window.Pages || {});
+
+    const GROUP_NAME = { capacity: 'Parking capacity', reservations: 'Reservations', penalties: 'Penalties', gate: 'Gate and devices', cards: 'Registration cards' };
+
+    /** What each setting is called on the page. */
+    const SETTING_TEXT = {
+        'reservation.max-hours': ['Longest reservation', 'How long one reservation can last.', 'hours'],
+        'reservation.max-days-ahead': ['Book up to', 'How many days ahead a reservation can be made.', 'days'],
+        'reservation.max-per-day': ['Reservations per day', 'How many open reservations one person can hold in a day.', ''],
+        'reservation.closed-on-sundays': ['Closed on Sundays', 'No reservations on Sundays.'],
+        'reservation.block-holidays': ['Block holidays', 'No reservations on the days marked in Closed days.'],
+        'cards.auto-reserve-default': ['Reserve class days automatically', 'Whether new students start with automatic reservation on, once their registration card is approved. Each student can change their own.'],
+        'penalty.no-show-ban-threshold': ['Reservation ban after', 'How many no-shows before a user can no longer reserve.', 'no-shows'],
+        'penalty.overstay-suspension-days': ['Overstay suspension', 'Days a user cannot reserve or enter after an overstay.', 'days'],
+        'gate.require-both': ['Entry needs', 'Plate + RFID: the plate and the RFID tag must match the same vehicle. Either one: a good plate or a good tag is enough. Exits only need one.'],
+        'cards.required': ['Students must upload a card', 'A student has to upload the registration card before registering a vehicle.'],
+        'cards.max-mb': ['Largest file', 'PDF files only.', 'MB']
+    };
+
+    Pages.adminSettings = function (me, root) {
+        root.append(el('h1', {}, 'Admin settings'));
+        root.append(el('p', { class: 'soft intro' }, 'Everything that controls how the parking system behaves, in one place.'));
+
+        const state = {
+            defs: [],          // from the server: key, group, kind, min, max, value, defaultValue, changed
+            saved: {},         // key -> value as saved
+            values: {},        // key -> value as shown (may be edited)
+            capacity: [],      // [{area, vehicleType, capacity}] as saved
+            capValues: {},     // 'AREA/TYPE' -> number as shown
+            dashboard: null
+        };
+
+        const content = el('div', { class: 'settings-content' }, loading());
+        const nav = el('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' });
+        const search = el('input', { type: 'search', class: 'settings-search', placeholder: 'Search settings…', 'aria-label': 'Search settings' });
+        const layout = el('div', { class: 'settings-layout' }, el('div', { class: 'settings-side' }, search, nav), content);
+        root.append(layout);
+
+        const sections = [];   // {id, title, node, navLink}
+        const bar = el('div', { class: 'save-bar', hidden: true, role: 'region', 'aria-label': 'Unsaved changes' });
+        const barText = el('span', { class: 'save-text', role: 'status' });
+        const barError = el('span', { class: 'save-error', role: 'alert' });
+        const discardButton = el('button', { type: 'button', class: 'btn small' }, 'Discard');
+        const saveButton = el('button', { type: 'button', class: 'btn small primary' }, 'Save changes');
+        bar.append(el('div', { class: 'save-info' }, barText, barError), discardButton, saveButton);
+
+        /* ---------- what changed ---------- */
+
+        function changedKeys() {
+            return Object.keys(state.values).filter((k) => state.values[k] !== state.saved[k]);
+        }
+        function changedCapacity() {
+            return state.capacity.filter((c) => state.capValues[c.area + '/' + c.vehicleType] !== c.capacity);
+        }
+        function refreshBar() {
+            const settings = changedKeys();
+            const capacity = changedCapacity();
+            const total = settings.length + capacity.length;
+            bar.hidden = total === 0;
+            barError.textContent = '';
+            if (total === 0) return;
+            const names = new Set(settings.map((k) => GROUP_NAME[state.defs.find((d) => d.key === k).group]));
+            if (capacity.length) names.add(GROUP_NAME.capacity);
+            barText.replaceChildren(el('b', {}, total + (total === 1 ? ' unsaved change' : ' unsaved changes')), ' · ' + [...names].join(', '));
+        }
+
+        /* ---------- controls ---------- */
+
+        function numberControl(initial, min, max, unit, onChange, ariaLabel) {
+            const input = el('input', { type: 'number', min, max, step: 1, value: initial, class: 'stepper-input', 'aria-label': ariaLabel });
+            function set(value) {
+                let n = Number(value);
+                if (!Number.isFinite(n)) n = initial;
+                n = Math.min(max, Math.max(min, Math.round(n)));
+                input.value = n;
+                onChange(n);
+            }
+            const minus = el('button', { type: 'button', class: 'stepper-btn', 'aria-label': 'Decrease ' + ariaLabel }, '−');
+            const plus = el('button', { type: 'button', class: 'stepper-btn', 'aria-label': 'Increase ' + ariaLabel }, '+');
+            minus.addEventListener('click', () => set(Number(input.value) - 1));
+            plus.addEventListener('click', () => set(Number(input.value) + 1));
+            input.addEventListener('change', () => set(input.value));
+            return {
+                node: el('div', { class: 'stepper' }, minus, input, unit ? el('span', { class: 'stepper-unit' }, unit) : null, plus),
+                reset: (v) => { input.value = v; }
+            };
+        }
+
+        function switchControl(on, onChange, ariaLabel) {
+            const b = el('button', { type: 'button', role: 'switch', class: 'toggle-switch', 'aria-checked': String(on), 'aria-label': ariaLabel });
+            b.addEventListener('click', () => {
+                const next = b.getAttribute('aria-checked') !== 'true';
+                b.setAttribute('aria-checked', String(next));
+                onChange(next);
+            });
+            return { node: b, reset: (v) => b.setAttribute('aria-checked', String(v)) };
+        }
+
+        function segmentedControl(options, current, onChange, ariaLabel) {
+            const group = el('div', { class: 'segmented', role: 'radiogroup', 'aria-label': ariaLabel });
+            const buttons = options.map((o) => {
+                const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(o.value === current) }, o.label);
+                b.addEventListener('click', () => { setValue(o.value); onChange(o.value); });
+                group.append(b);
+                return { b, o };
+            });
+            function setValue(v) { buttons.forEach(({ b, o }) => b.setAttribute('aria-checked', String(o.value === v))); }
+            return { node: group, reset: setValue };
+        }
+
+        /** The controls on screen, so Discard can put the saved values back without rebuilding the page. */
+        const resets = [];
+
+        function row(title, text, control) {
+            return el('div', { class: 'setting-row' }, el('div', { class: 'setting-text' }, el('b', {}, title), el('span', {}, text)), control);
+        }
+
+        function settingRow(key) {
+            const def = state.defs.find((d) => d.key === key);
+            if (!def) return null;
+            const [title, text, unit] = SETTING_TEXT[key];
+            let control;
+            if (key === 'gate.require-both') {
+                control = segmentedControl([{ value: 'true', label: 'Plate + RFID' }, { value: 'false', label: 'Either one' }],
+                    state.values[key], (v) => { state.values[key] = v; refreshBar(); }, title);
+            } else if (def.kind === 'SWITCH') {
+                control = switchControl(state.values[key] === 'true', (v) => { state.values[key] = String(v); refreshBar(); }, title);
+            } else {
+                control = numberControl(Number(state.values[key]), def.min, def.max, unit,
+                    (n) => { state.values[key] = String(n); refreshBar(); }, title);
+            }
+            resets.push(() => control.reset(key === 'gate.require-both' || def.kind !== 'SWITCH' ? state.values[key] : state.values[key] === 'true'));
+            return row(title, text, control.node);
+        }
+
+        /* ---------- sections ---------- */
+
+        function card(id, title, text, ...body) {
+            return el('section', { class: 'settings-card', id: 'settings-' + id, 'aria-labelledby': 'settings-' + id + '-title' },
+                el('header', {}, el('div', {}, el('h2', { id: 'settings-' + id + '-title' }, title), el('p', {}, text))),
+                ...body);
+        }
+
+        function capacitySection() {
+            const usage = {};
+            ((state.dashboard && state.dashboard.types) || []).forEach((t) => { usage[t.area + '/' + t.vehicleType] = t.inside; });
+            const parts = [];
+            ['GENERAL', 'FACULTY'].forEach((area) => {
+                parts.push(el('h3', { class: 'settings-subhead' }, label('area', area)));
+                const grid = el('div', { class: 'capacity-grid' });
+                state.capacity.filter((c) => c.area === area).forEach((c) => {
+                    const id = c.area + '/' + c.vehicleType;
+                    const bar = el('i', {});
+                    const track = el('div', { class: 'usage-track' }, bar);
+                    const note = el('small', {});
+                    function paint() {
+                        const cap = state.capValues[id];
+                        const inside = usage[id] || 0;
+                        const pct = cap > 0 ? Math.min(100, Math.round(inside * 100 / cap)) : 0;
+                        bar.style.width = pct + '%';
+                        track.className = 'usage-track' + (pct >= 100 ? ' full' : pct >= 80 ? ' busy' : '');
+                        note.textContent = cap === 0 && area === 'FACULTY' ? 'Sent to the general lot' : inside + ' of ' + cap + ' spaces in use';
+                    }
+                    const control = numberControl(state.capValues[id], 0, 1000, '', (n) => { state.capValues[id] = n; paint(); refreshBar(); },
+                        label('area', area) + ' ' + label('vehicleType', c.vehicleType) + ' spaces');
+                    resets.push(() => { control.reset(state.capValues[id]); paint(); });
+                    paint();
+                    grid.append(el('div', { class: 'capacity-item' }, el('h4', {}, label('vehicleType', c.vehicleType)), control.node, track, note));
+                });
+                parts.push(grid);
+            });
+            return card('capacity', 'Parking capacity',
+                'How many vehicles each part of the lot can hold. Changing a number affects new reservations only. '
+                + 'Faculty and personnel use the faculty parking when it has spaces for their type; set a faculty number to 0 to send that type to the general lot.',
+                ...parts);
+        }
+
+        function gateSection() {
+            const devices = (state.dashboard && state.dashboard.devices) || [];
+            const rows = devices.length === 0
+                ? [el('p', { class: 'soft settings-empty' }, 'No gate board has connected since the server started.')]
+                : devices.map((d) => row(d.deviceId, 'Last heard ' + d.secondsAgo + (d.secondsAgo === 1 ? ' second ago' : ' seconds ago'),
+                    badge(d.online ? 'Online' : 'Offline', d.online ? 'good' : 'bad')));
+            return card('gate', 'Gate and devices', 'The ESP32-S3 camera boards, and how the gate decides who comes in.',
+                settingRow('gate.require-both'), ...rows);
+        }
+
+        /** Staff accounts and the audit log are existing pages, shown inside a card. */
+        function embedded(id, title, text, render) {
+            const holder = el('div', { class: 'settings-embed' });
+            render(me, holder);
+            const heading = holder.querySelector(':scope > h1');
+            if (heading) heading.remove();
+            holder.querySelectorAll(':scope > p.intro').forEach((p) => p.remove());
+            return card(id, title, text, holder);
+        }
+
+        function build() {
+            sections.length = 0;
+            resets.length = 0;
+            const list = [
+                { id: 'capacity', title: 'Parking capacity', node: capacitySection() },
+                { id: 'reservations', title: 'Reservations', node: card('reservations', 'Reservations', 'Booking rules for students, faculty and personnel.',
+                    ...['reservation.max-hours', 'reservation.max-days-ahead', 'reservation.max-per-day', 'cards.auto-reserve-default',
+                        'reservation.closed-on-sundays', 'reservation.block-holidays'].map(settingRow)) },
+                { id: 'penalties', title: 'Penalties', node: card('penalties', 'Penalties', 'What happens when someone does not show up or stays too long.',
+                    ...['penalty.no-show-ban-threshold', 'penalty.overstay-suspension-days'].map(settingRow)) },
+                { id: 'gate', title: 'Gate and devices', node: gateSection() },
+                { id: 'cards', title: 'Registration cards', node: card('cards', 'Registration cards', 'The registration card a student uploads with their vehicle.',
+                    ...['cards.required', 'cards.max-mb'].map(settingRow)) },
+                { id: 'staff', title: 'Staff accounts', node: embedded('staff', 'Staff accounts', 'Parking managers and the people who sign in to run the gate.', Pages.staffAccounts) },
+            ];
+            list.forEach((s) => sections.push(s));
+            nav.replaceChildren(...sections.map((s) => {
+                const link = el('a', { href: '#settings-' + s.id, class: 'settings-nav-link' }, s.title);
+                link.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    s.node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+                s.navLink = link;
+                return link;
+            }));
+            content.replaceChildren(...sections.map((s) => s.node), bar);
+            filter();
+            watchScroll();
+        }
+
+        function filter() {
+            const q = search.value.trim().toLowerCase();
+            sections.forEach((s) => {
+                const show = !q || s.node.textContent.toLowerCase().includes(q) || s.title.toLowerCase().includes(q);
+                s.node.hidden = !show;
+                s.navLink.hidden = !show;
+            });
+        }
+        search.addEventListener('input', filter);
+
+        let observer = null;
+        function watchScroll() {
+            if (observer) observer.disconnect();
+            if (!('IntersectionObserver' in window)) return;
+            observer = new IntersectionObserver((entries) => {
+                entries.filter((e) => e.isIntersecting).forEach((e) => {
+                    sections.forEach((s) => s.navLink.classList.toggle('on', s.node === e.target));
+                });
+            }, { rootMargin: '-10% 0px -70% 0px' });
+            sections.forEach((s) => observer.observe(s.node));
+            if (sections[0]) sections[0].navLink.classList.add('on');
+        }
+
+        /* ---------- loading and saving ---------- */
+
+        async function load() {
+            const [defs, capacity, dashboard] = await Promise.all([
+                Api.get('/api/admin/settings'),
+                Api.get('/api/capacity'),
+                Api.get('/api/manager/dashboard').catch(() => null)
+            ]);
+            state.defs = defs;
+            state.saved = {};
+            defs.forEach((d) => { state.saved[d.key] = d.value; });
+            state.values = Object.assign({}, state.saved);
+            state.capacity = capacity;
+            state.capValues = {};
+            capacity.forEach((c) => { state.capValues[c.area + '/' + c.vehicleType] = c.capacity; });
+            state.dashboard = dashboard;
+            build();
+            refreshBar();
+        }
+
+        discardButton.addEventListener('click', () => {
+            state.values = Object.assign({}, state.saved);
+            state.capacity.forEach((c) => { state.capValues[c.area + '/' + c.vehicleType] = c.capacity; });
+            resets.forEach((r) => r());
+            refreshBar();
+        });
+
+        saveButton.addEventListener('click', () => UI.busy(saveButton, async () => {
+            barError.textContent = '';
+            try {
+                const values = {};
+                changedKeys().forEach((k) => { values[k] = state.values[k]; });
+                if (Object.keys(values).length) await Api.put('/api/admin/settings', { values });
+                for (const c of changedCapacity()) {
+                    await Api.put('/api/admin/capacity/' + c.area + '/' + c.vehicleType, { capacity: state.capValues[c.area + '/' + c.vehicleType] });
+                }
+                await load();
+                barText.textContent = '';
+                bar.hidden = false;
+                barText.append(el('b', {}, 'Saved.'));
+                setTimeout(() => { if (changedKeys().length + changedCapacity().length === 0) bar.hidden = true; }, 2500);
+            } catch (err) {
+                barError.textContent = err.message;
+            }
+        }));
+
+        load().catch((err) => content.replaceChildren(notice(err.message, 'error')));
+
+        return () => { if (observer) observer.disconnect(); };
+    };
+})();

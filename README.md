@@ -1,12 +1,12 @@
 # IoT Campus Parking System
 
-Mabini Colleges Inc. A parking system for the campus lot. Students, faculty and personnel register one vehicle and reserve a space ahead of time. At the gate, a camera reads the plate and the system decides whether the barrier opens. Parking managers watch the lot from a web page, and the super admin looks after accounts, capacity and penalties.
+Mabini Colleges Inc. A parking system for the campus lot. Students, faculty and personnel register one vehicle and reserve a space ahead of time. At the gate, a camera reads the plate, the driver taps an RFID tag, and the system decides whether the barrier opens. Parking managers watch the lot from a web page, and the super admin looks after accounts, capacity and penalties.
 
 The project has three parts that run together:
 
 - a Java / Spring Boot backend with a database (MySQL, or H2 for quick tests)
 - a plain HTML, CSS and JavaScript front end, served by the same Spring Boot app
-- the gate hardware: webcams with a Python plate reader (or an ESP32), which call the backend with a device key
+- the gate hardware: ESP32-S3 camera boards with an RFID reader, and a Python plate reader on the gate laptop, which calls the backend with a device key
 
 It runs on one laptop at http://localhost:8080. Nothing is deployed anywhere.
 
@@ -25,11 +25,11 @@ People can only register as users. Manager accounts are created by the super adm
 
 1. A user registers and adds a vehicle (plate and type). A parking manager approves it.
 2. The user reserves a day, or several days, on a calendar. With the default settings the reservation is approved straight away, as long as the vehicle is approved and there is room.
-3. At the gate the camera reads the plate. The backend checks that the vehicle is registered and approved, the owner is active and not suspended, the vehicle is not already inside, and there is a reservation for right now. If everything is fine it answers "allowed" and the barrier opens.
-4. The exit camera does the same for leaving, and the visit is closed in the log.
+3. At the gate the camera reads the plate and the driver taps the vehicle's RFID tag. The backend checks that the plate and the tag belong to the same vehicle, that the vehicle is registered and approved, the owner is active and not suspended, the vehicle is not already inside, and there is a reservation for right now. If everything is fine it answers "allowed" and the barrier opens.
+4. The exit board does the same for leaving (either the plate or the tag is enough), and the visit is closed in the log.
 5. A background check runs every minute. A reservation that ended without the vehicle ever entering is a no-show. A vehicle still inside long after its reservation ended is an overstay. Students get penalties for both.
 
-If the cameras or the hardware are down, the manager uses the Gate page to let vehicles in and out by hand.
+If the boards or the hardware are down, the manager uses the Gate page to let vehicles in and out by hand.
 
 ## What each person sees
 
@@ -41,7 +41,7 @@ If the cameras or the hardware are down, the manager uses the Gate page to let v
 
 **Parking manager**
 - Dashboard: space rings for each vehicle type, a Today list (reservations starting today, vehicles that entered, vehicles inside past their reservation, refused entries, vehicles waiting for approval). Each number has a Show who button that lists the vehicles. It refreshes every 10 seconds.
-- Gate: whether each camera is online, one table of vehicles in and out with a Record exit button, the visitor form and the manual override form.
+- Gate: whether each gate board is online, one table of vehicles in and out with a Record exit button, the visitor form and the manual override form.
 - Vehicles: approve, reject or revoke vehicles. The Reservations tab lists everyone's reservations for one day.
 - Activity: the full history with filters (who, vehicle, dates), refused entries, and a download.
 - Users: Accounts (search, see warnings and suspensions) and Penalties.
@@ -66,8 +66,14 @@ Most of these are in `application.properties` and can be changed there.
 | Reservations per day | 1 per user, counted by the day the reservation starts (`app.reservation.max-per-day`) |
 | Longest reservation | 10 hours (`app.reservation.max-hours`) |
 | How far ahead | 7 days (`app.reservation.max-days-ahead`) |
+| Holidays | No reservations on Philippine holidays. The list lives in the `holidays` table (seeded for late 2026 and 2027); the parking manager or super admin adds or removes days on the Vehicles page, Closed days tab (`POST /api/manager/holidays`, `DELETE /api/manager/holidays/{date}`), for example a flood or a local holiday, and can cancel reservations already made for that day. Switch off with `app.reservation.block-holidays=false` |
 | Early entry | 15 minutes before the start (`app.reservation.grace-minutes`) |
-| Cancelling | up to 60 minutes before the start (`app.reservation.cancel-cutoff-minutes`); after that only a manager can || Approval of vehicles | on, a manager approves each new vehicle (`VEHICLE_AUTO_APPROVE=true` turns it off) |
+| Cancelling | up to 60 minutes before the start (`app.reservation.cancel-cutoff-minutes`); after that only a manager can |
+| Approval of reservations | on: every reservation waits until a manager approves it (`app.reservation.auto-approve=false`) |
+| Sundays | No reservations on Sundays, there are no classes (`app.reservation.closed-on-sundays=true`) |
+| Departments | Students and faculty choose a course or department when they register: BS Computer Science, BS Business Administration, BS Criminology, BS Nursing, Bachelor in Secondary Education. Personnel have none |
+| Approval of vehicles | on, a manager approves each new vehicle (`VEHICLE_AUTO_APPROVE=true` turns it off) |
+| Course or department changes | Students and faculty ask for a change on their profile. Only the super admin approves or rejects it (Users > Department changes). The course or department changes only once approved. One pending request at a time |
 | Space check | a reservation is allowed when the busiest moment in its window is below capacity, so bookings in different hours do not block each other |
 | No-show | the reservation ends and the vehicle never entered: 1 warning (students only) |
 | Too many no-shows | at 3 warnings the user can no longer reserve (`app.penalty.no-show-ban-threshold`) |
@@ -83,25 +89,24 @@ Faculty and personnel have their own area in the lot, counted separately from th
 
 ## Gate hardware
 
-The gate reader is a Python script that uses two webcams, one for the entrance (IN) and one for the exit (OUT). It reads plates by itself, with no key presses. A plate is sent to the backend only after it is read the same way twice in a row, and the same plate is ignored for 15 seconds after that, so a car waiting in front of the camera is not sent again and again. The screen shows OPEN BARRIER or KEEP CLOSED.
+Each lane has an ESP32-S3 camera board with an RFID reader: one at the entrance (IN) and one at the exit (OUT). When a driver taps the vehicle's tag, the board takes a picture of the plate and sends it, with the tag number, over Wi-Fi to the gate laptop. A Python reader on the gate laptop (`tools/plate_gate.py`) reads the plate from the picture and asks the backend. By default an entry needs the plate and the tag to belong to the **same** registered vehicle (`app.gate.require-both`; set it to `false` and either one is enough). Exits are always lenient. The entrance board shows the answer with a green or red LED and lifts the servo barrier.
 
-Each camera has its own device id (`gate-entry`, `gate-exit`) and shows as Online on the Gate page when the backend has heard from it in the last 30 seconds.
+The super admin assigns an RFID tag to each vehicle in the web app. Each board has its own device id (`gate-entry`, `gate-exit`) and shows as Online on the Gate page when the backend has heard from it in the last 30 seconds.
 
-The full step-by-step guide (device key, Arduino IDE, wiring, running, one or two laptops, problems) is `docs/GATE_SETUP.md`. Quick start:
+The full step-by-step guide (device key, Arduino IDE, wiring, running, problems) is `docs/GATE_SETUP.md`. Quick start:
 
 1. Choose a secret and set it as `DEVICE_API_KEY` on the backend. Without it the hardware endpoints stay off.
-2. Install Python 3.12 and the libraries (`docs/PYTHON_SETUP.md` has every step for Windows and IntelliJ).
-3. Start the backend, then run `python tools/plate_gate.py`. Set the same key in the `DEVICE_API_KEY` environment variable, or the script asks for it.
+2. Install Python 3.12 and the OCR library on the gate laptop (`docs/PYTHON_SETUP.md` has every step for Windows and IntelliJ).
+3. Flash the sketch on both boards and fill in the Wi-Fi and the gate laptop's address (`docs/ESP32_SETUP.md`).
+4. Start the backend, then run `python tools/plate_gate.py` on the gate laptop. Set the same key in the `DEVICE_API_KEY` environment variable, or the script asks for it.
 
-Camera 0 is the entrance and camera 1 is the exit. If your laptop camera and USB camera come out the wrong way round, run `python tools/plate_gate.py --list-cameras`, then `--in-cam 1 --out-cam 0`. With only the laptop camera, run it with `--out-cam -1` and press I to switch between IN and OUT.
-
-With an ESP32 doing the physical part, run it with `--esp32 COM5`. The plates go to the board over USB, and the board asks the backend, lifts the servo barrier, lights the LEDs and sends the heartbeat. `esp32/gate_controller/gate_controller.ino` is the sketch and `docs/HARDWARE.md` (section 6) has the wiring notes. We have one ESP32, so entry and exit share one barrier.
+`esp32/gate_controller/gate_controller.ino` is the sketch (the same file for both lanes) and `docs/HARDWARE.md` has the wiring table and the device API. Without any board, try `python tools/plate_gate.py --test-image car.jpg --rfid 04A3B2C1 --direction IN`.
 
 Other files:
 
-- `camera_test.py` checks that the camera and the plate reading work. It does not talk to the backend.
-- `tools/fake_gate.py` pretends to be the hardware, so the gate rules can be tried without a camera or an ESP32.
-- `docs/HARDWARE.md` describes the device API and has an example ESP32 sketch.
+- `camera_test.py` fetches a picture from a board's camera and reads the plate, to check the aim and the light. It does not talk to the backend.
+- `tools/fake_gate.py` pretends to be the hardware (a plate and a tag), so the gate rules can be tried without a board.
+- `docs/HARDWARE.md` describes the device API and the plate-and-tag rule.
 
 ## Penalties
 
@@ -126,7 +131,7 @@ Activity > Download saves every vehicle that parked between two dates as a `.csv
 
 ## Reservation approval (optional)
 
-Approval is off by default, so reservations are approved immediately and the app has no Approvals page. The backend can still do it. With `app.reservation.auto-approve=false`, a new reservation shows as Waiting for approval and cannot be used at the gate. A manager approves or rejects it through the API (`/api/manager/reservations/pending`, `/{id}/approve`, `/{id}/reject`). Approving checks the space again at that moment. A request nobody reviewed before its window ended becomes Expired. `ReservationApprovalTest` covers this with approval turned on.
+Approval is on by default: a new reservation shows as Waiting for approval and cannot be used at the gate. The manager (or super admin) sees the waiting requests on the Vehicles page, Reservations tab, and on the dashboard, and approves or rejects each one (`/api/manager/reservations/pending`, `/{id}/approve`, `/{id}/reject`). A rejection can carry a reason that the user sees. Approving checks the space again at that moment. A request nobody reviewed before its window ended becomes Expired. To approve automatically again, set `app.reservation.auto-approve=true`. `ReservationApprovalTest` covers the approval flow.
 
 ## Running it
 
@@ -139,7 +144,7 @@ Everyone on the team needs the same versions.
 | JDK | 21 (check the IDE project JDK and the Maven JDK) |
 | Maven | 3.9+, or the Maven wrapper |
 | Database | MySQL 8 or MariaDB 10.6+ for real use (the whole team uses the same one) |
-| Python | 3.12, only for the camera scripts |
+| Python | 3.12, only for the gate laptop's plate reader |
 
 ### Quick run with H2 (nothing to install)
 
@@ -221,7 +226,9 @@ Demo script for the panel (about 5 minutes):
 | Manager and super admin | under `/api/manager`: `dashboard`, `vehicles` (+ `/{id}/approve`, `/reject`, `/revoke`), `reservations` (+ `/pending`, `/{id}/approve`, `/reject`, `/cancel`), `logs`, `logs/export`, `denied`, `penalties`, `users?q=` |
 | Parking manager only | `/api/manager/gate/*`: verify, visitor-entry, override, inside, exit |
 | Super admin only | `/api/manager/users/{id}/reset-password`, `/deactivate`, `/activate`, `/clear-penalties`; `PUT /api/admin/capacity/{area}/{type}` (area is `GENERAL` or `FACULTY`); `/api/admin/staff` and its reset-password, deactivate, activate |
-| Gate hardware (header `X-Device-Key`, only when `DEVICE_API_KEY` is set) | `POST /api/device/gate`, `POST /api/device/heartbeat` |
+| Holidays | `GET /api/holidays` (any logged-in user), `POST /api/manager/holidays`, `DELETE /api/manager/holidays/{date}` (staff) |
+| Course or department | `POST /api/users/me/department-requests`, `GET /api/users/me/department-requests` (students and faculty), `GET /api/admin/department-requests`, `POST /api/admin/department-requests/{id}/approve`, `POST /api/admin/department-requests/{id}/reject` (super admin only) |
+| Gate hardware (header `X-Device-Key`, only when `DEVICE_API_KEY` is set) | `POST /api/device/gate`, `POST /api/device/heartbeat` (`GET /api/device/allowed-plates` is no longer used by the hardware) |
 | Super admin, only when `DEMO_TIME_CONTROL=true` | `/api/admin/demo/time`, `/time/advance`, `/time/reset`, `/run-penalty-check` |
 
 Staff accounts have no vehicle, so the user endpoints refuse them on purpose.
@@ -302,13 +309,14 @@ src/main/java/com/mabini/parking/
 src/main/resources/static/           the front end
 src/main/resources/db/migration/     Flyway migrations (the schema)
 docs/DATABASE_SETUP.md               MySQL on each laptop
-docs/GATE_SETUP.md                   gate setup step by step (ESP32, cameras, one or two laptops)
+docs/GATE_SETUP.md                   gate setup step by step (ESP32-S3 boards, RFID, the gate laptop)
+docs/ESP32_SETUP.md                   the team's Arduino IDE walkthrough for the ESP32-S3 camera board
 docs/HARDWARE.md                     the device API for the hardware team
-docs/PYTHON_SETUP.md                 Python, camera and OCR setup
-esp32/gate_controller/               ESP32 sketch: asks the backend, moves the barrier
-tools/plate_gate.py                  two-camera automatic plate reader
-tools/plate_logic.py                 plate picking and de-duplication
+docs/PYTHON_SETUP.md                 Python and OCR setup for the gate laptop
+esp32/gate_controller/               ESP32-S3 sketch: camera + RFID, sends them to the gate laptop, moves the barrier
+tools/plate_gate.py                  gate laptop reader service: plate OCR, asks the backend
+tools/plate_logic.py                 plate picking, tag cleaning, request building
 tools/test_plate_logic.py            tests for the reader
 tools/fake_gate.py                   pretend to be the gate hardware
-camera_test.py                       webcam and OCR check
+camera_test.py                       board camera and OCR check
 ```

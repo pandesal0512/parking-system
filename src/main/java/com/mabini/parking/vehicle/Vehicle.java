@@ -52,6 +52,12 @@ public class Vehicle {
     @Column(length = 30)
     private String color;
 
+    /**
+     * The RFID tag on this vehicle: uppercase hex, no separators. Assigned by the super admin. Null until then.
+     */
+    @Column(length = 40)
+    private String rfidTag;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
@@ -108,6 +114,14 @@ public class Vehicle {
 
     public void setModel(String model) {
         this.model = model;
+    }
+
+    public String getRfidTag() {
+        return rfidTag;
+    }
+
+    public void setRfidTag(String rfidTag) {
+        this.rfidTag = rfidTag;
     }
 
     public String getColor() {

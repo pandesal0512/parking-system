@@ -89,6 +89,34 @@
         }
     });
 
+    // Students and faculty choose a department. Personnel do not.
+    function needsDepartment() {
+        const type = registerForm.elements.userType.value;
+        return type === 'STUDENT' || type === 'FACULTY';
+    }
+
+    function showDepartment() {
+        $('reg-department-field').hidden = !needsDepartment();
+    }
+
+    // School ID: required for students, optional for faculty, not asked from personnel.
+    function showSchoolId() {
+        const type = registerForm.elements.userType.value;
+        const field = $('reg-schoolId-field');
+        field.hidden = type === 'PERSONNEL';
+        $('reg-schoolId-label').textContent = type === 'STUDENT' ? 'School ID' : 'School ID (optional)';
+        registerForm.elements.schoolId.required = type === 'STUDENT';
+        if (type === 'PERSONNEL') registerForm.elements.schoolId.value = '';
+    }
+
+    function showTypeFields() {
+        showDepartment();
+        showSchoolId();
+    }
+
+    registerForm.elements.userType.addEventListener('change', showTypeFields);
+    registerForm.addEventListener('reset', () => setTimeout(showTypeFields, 0));
+
     registerForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         clearErrors(registerForm);
@@ -110,7 +138,8 @@
                 fullName: f.fullName.value,
                 password: f.password.value,
                 userType: f.userType.value || null,
-                schoolId: f.schoolId.value
+                department: needsDepartment() ? (f.department.value || null) : null,
+                schoolId: f.userType.value === 'PERSONNEL' ? null : (f.schoolId.value || null)
             });
             const username = f.username.value.trim();
             registerForm.reset();

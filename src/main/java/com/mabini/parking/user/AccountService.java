@@ -1,5 +1,6 @@
 package com.mabini.parking.user;
 
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.common.PasswordGenerator;
 import com.mabini.parking.common.enums.ReservationStatus;
 import com.mabini.parking.common.enums.Role;
@@ -42,9 +43,11 @@ public class AccountService {
     private final ReservationRepository reservations;
     private final PasswordEncoder encoder;
     private final Clock clock;
+    private final AuditService audit;
 
     public AccountService(UserRepository users, VehicleRepository vehicles, ReservationRepository reservations,
-                          PasswordEncoder encoder, Clock clock) {
+                          PasswordEncoder encoder, Clock clock, AuditService audit) {
+        this.audit = audit;
         this.users = users;
         this.vehicles = vehicles;
         this.reservations = reservations;
@@ -68,6 +71,7 @@ public class AccountService {
         manager.setPasswordHash(encoder.encode(temporary));
         manager.setRole(Role.PARKING_MANAGER); // fixed. The request has no role field.
         manager.setActive(true);
+        audit.record("STAFF_CREATED", "USER", null, username);
         manager.setMustChangePassword(true);
         manager.setCreatedAt(LocalDateTime.now(clock));
 
@@ -116,6 +120,7 @@ public class AccountService {
         String temporary = PasswordGenerator.random(TEMP_PASSWORD_LENGTH);
         target.setPasswordHash(encoder.encode(temporary));
         target.setMustChangePassword(true);
+        audit.record("PASSWORD_RESET", "USER", targetId, target.getUsername());
         target.setFailedLoginAttempts(0);
         target.setLockedUntil(null);
         users.save(target);
@@ -130,6 +135,7 @@ public class AccountService {
     public UserResponse setActive(Long targetId, Role expectedRole, boolean active) {
         User target = find(targetId, expectedRole);
         target.setActive(active);
+        audit.record(active ? "USER_ACTIVATED" : "USER_DEACTIVATED", "USER", targetId, target.getUsername());
         users.save(target);
 
         if (!active) {

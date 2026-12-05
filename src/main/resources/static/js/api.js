@@ -33,7 +33,9 @@
 
     async function request(method, path, body) {
         const headers = {};
-        if (body !== undefined) headers['Content-Type'] = 'application/json';
+        // A FormData (a file upload) sets its own Content-Type, with the boundary the server needs.
+        const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+        if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
         const token = getToken();
         if (token) headers['Authorization'] = 'Bearer ' + token;
 
@@ -42,7 +44,7 @@
             response = await fetch(path, {
                 method,
                 headers,
-                body: body !== undefined ? JSON.stringify(body) : undefined
+                body: body !== undefined ? (isForm ? body : JSON.stringify(body)) : undefined
             });
         } catch (e) {
             throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check that the backend is running.');
@@ -109,6 +111,7 @@
         getToken,
         setToken,
         clearToken,
+        upload: (path, formData) => request('POST', path, formData),
         get: (path) => request('GET', path),
         post: (path, body) => request('POST', path, body === undefined ? {} : body),
         put: (path, body) => request('PUT', path, body),

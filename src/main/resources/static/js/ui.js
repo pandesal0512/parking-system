@@ -45,6 +45,12 @@
     }
     function formatDateTime(value) { const d = parse(value); return d ? dateTimeFmt.format(d) : ''; }
     function formatDate(value) { const d = parse(value); return d ? dateFmt.format(d) : ''; }
+
+    /** "13:00:00" (a time of day with no date) as "1:00 PM". */
+    function formatClock(value) {
+        const m = /^(\d{1,2}):(\d{2})/.exec(value || '');
+        return m ? timeFmt.format(new Date(2000, 0, 1, Number(m[1]), Number(m[2]))) : '';
+    }
     function formatTime(value) { const d = parse(value); return d ? timeFmt.format(d) : ''; }
     /** A date and time that stays on one line inside a table cell. */
     function when(value) { return el('span', { class: 'nowrap' }, formatDateTime(value)); }
@@ -73,9 +79,24 @@
     const LABELS = {
         vehicleType: { MOTORCYCLE: 'Motorcycle', CAR: 'Car', TRICYCLE: 'Tricycle / e-trike' },
         vehicleStatus: { PENDING: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Rejected', REVOKED: 'Revoked' },
+        cardStatus: {PENDING: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Rejected'},
+        reservationSource: {MANUAL: 'Manual', SCHEDULE: 'From class schedule'},
+        weekday: {
+            MONDAY: 'Monday', TUESDAY: 'Tuesday', WEDNESDAY: 'Wednesday', THURSDAY: 'Thursday',
+            FRIDAY: 'Friday', SATURDAY: 'Saturday', SUNDAY: 'Sunday'
+        },
         reservationStatus: { PENDING: 'Waiting for approval', ACTIVE: 'Approved', REJECTED: 'Rejected', EXPIRED: 'Expired',
             COMPLETED: 'Completed', CANCELLED: 'Cancelled', NO_SHOW: 'No show' },
         userType: { STUDENT: 'Student', FACULTY: 'Faculty member', PERSONNEL: 'Personnel' },
+        department: {
+            CCS: 'CCS – College of Computer Science',
+            CLA: 'CLA – College of Liberal Arts',
+            EDUC: 'EDUC – College of Education',
+            HS: 'HS – High School Department',
+            CBAA: 'CBAA – College of Business, Administration and Accountancy',
+            CCJE: 'CCJE – College of Criminal Justice Education',
+            CNM: 'CNM – College of Nursing and Midwifery'
+        },
         role: { USER: 'User', PARKING_MANAGER: 'Parking manager', SUPER_ADMIN: 'Super admin' },
         area: { GENERAL: 'General lot', FACULTY: 'Faculty parking' },
         penaltyType: { NO_SHOW: 'No-show warning', OVERSTAY: 'Overstay' },
@@ -86,7 +107,10 @@
             ACCOUNT_SUSPENDED: 'Owner suspended',
             ALREADY_INSIDE: 'Already inside',
             NO_RESERVATION: 'No valid reservation',
-            LOT_FULL: 'No space left'
+            LOT_FULL: 'No space left',
+            INCOMPLETE_ID: 'Plate or tag missing',
+            UNKNOWN_TAG: 'Tag not registered',
+            TAG_MISMATCH: 'Plate and tag do not match'
         }
     };
     function label(group, code) { return (LABELS[group] && LABELS[group][code]) || code || ''; }
@@ -127,7 +151,9 @@
         const o = opts || {};
         const required = o.required !== false;
         let control;
-        if (type === 'select') {
+        if (type === 'textarea') {
+            control = el('textarea', Object.assign({id, name: id, rows: 3, required}, o.attrs || {}));
+        } else if (type === 'select') {
             control = el('select', { id, name: id, required },
                 (o.options || []).map((opt) => el('option', { value: opt.value }, opt.label)));
         } else {
@@ -209,8 +235,29 @@
 
 
     window.UI = {
-        el, now, setServerTime, formatDateTime, formatDate, formatTime, formatRange, when, toInputValue, toDateInputValue,
-        label, typeOptions, notice, badge, loading, table, field, errorBox, clearErrors, showErrors, busy
+        el,
+        now,
+        setServerTime,
+        formatDateTime,
+        formatDate,
+        formatTime,
+        formatClock,
+        formatRange,
+        when,
+        toInputValue,
+        toDateInputValue,
+        label,
+        LABELS,
+        typeOptions,
+        notice,
+        badge,
+        loading,
+        table,
+        field,
+        errorBox,
+        clearErrors,
+        showErrors,
+        busy
     };
 
     window.UI.ring = ring;

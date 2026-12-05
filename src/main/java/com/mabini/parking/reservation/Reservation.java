@@ -1,6 +1,7 @@
 package com.mabini.parking.reservation;
 
 import com.mabini.parking.common.enums.ParkingArea;
+import com.mabini.parking.common.enums.ReservationSource;
 import com.mabini.parking.common.enums.ReservationStatus;
 import com.mabini.parking.common.enums.VehicleType;
 import com.mabini.parking.user.User;
@@ -73,6 +74,20 @@ public class Reservation {
 
     @Column(length = 255)
     private String reviewNote;
+
+    /**
+     * MANUAL (made on the calendar) or SCHEDULE (reserved from the approved class schedule).
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    private ReservationSource source = ReservationSource.MANUAL;
+
+    /**
+     * Why a student needs parking outside their class schedule. The parking manager reads it when approving.
+     */
+    @Column(length = 255)
+    private String reason;
 
     public Long getId() {
         return id;
@@ -172,5 +187,21 @@ public class Reservation {
 
     public void setReviewNote(String reviewNote) {
         this.reviewNote = reviewNote;
+    }
+
+    public ReservationSource getSource() {
+        return source;
+    }
+
+    public void setSource(ReservationSource source) {
+        this.source = source;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public void setReason(String reason) {
+        this.reason = reason;
     }
 }
