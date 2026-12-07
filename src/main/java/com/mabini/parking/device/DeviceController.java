@@ -32,15 +32,7 @@ public class DeviceController {
     public record HeartbeatResponse(boolean ok, LocalDateTime serverTime) {
     }
 
-    /**
-     * A plate was read. The answer says "allowed": true means open the barrier.
-     * "message" is short text for the screen. "reason" says why it was refused.
-     */
-    @PostMapping("/gate")
-    public GateResult gate(@Valid @RequestBody DeviceGateRequest request) {
-        registry.touch(request.deviceId());
-        // No staff member is involved, so "recorded by" stays empty: that is how hardware entries are told apart.
-        return gateService.verifyDevice(request.identifier(), request.rfidTag(), request.direction());
+    public record AllowedPlates(LocalDateTime generatedAt, List<String> plates) {
     }
 
     private final GateService gateService;
@@ -54,6 +46,17 @@ public class DeviceController {
     }
 
     /**
+     * A plate was read. The answer says "allowed": true means open the barrier.
+     * "message" is short text for the screen. "reason" says why it was refused.
+     */
+    @PostMapping("/gate")
+    public GateResult gate(@Valid @RequestBody DeviceGateRequest request) {
+        registry.touch(request.deviceId());
+        // No staff member is involved, so "recorded by" stays empty: that is how hardware entries are told apart.
+        return gateService.verifyDevice(request.identifier(), request.rfidTag(), request.direction());
+    }
+
+    /**
      * The plates the gate would let in right now (approved vehicle, active owner, not suspended, not already inside,
      * valid reservation). A gate controller can keep this list and open the barrier by itself when a plate is on it.
      * Read-only: nothing is recorded. The list changes over time, so fetch it again every few seconds.
@@ -61,9 +64,6 @@ public class DeviceController {
     @GetMapping("/allowed-plates")
     public AllowedPlates allowedPlates() {
         return new AllowedPlates(LocalDateTime.now(clock), gateService.allowedPlatesNow());
-    }
-
-    public record AllowedPlates(LocalDateTime generatedAt, List<String> plates) {
     }
 
     /** "I am alive." Send this every 10 seconds or so. */

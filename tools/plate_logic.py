@@ -1,12 +1,15 @@
+import time
+import threading
 """
-The thinking part of the gate reader, kept separate from the camera so it can be tested without one.
+The thinking part of the gate reader, kept separate from the HTTP server and the OCR so it can be tested
+without a camera, a board or a backend.
 
-  pick_plate(results)  chooses the most plate-like text from what the OCR read in one frame
-  Debouncer            decides when a plate has been seen often enough to ask the backend,
-                       and stops the same plate being sent again while it sits in front of the camera
+  pick_plate(results)   chooses the most plate-like text from what the OCR read in one picture
+  normalize_tag(text)   cleans an RFID tag ("04:a3:b2:c1" -> "04A3B2C1"), or returns None when it is not a tag
+  build_gate_payload()  the JSON the backend's /api/device/gate expects (plate and/or tag)
+  board_answer()        the small JSON the ESP32 board gets back
 """
 import re
-import time
 
 MIN_CONFIDENCE = 0.35     # ignore text the OCR is not sure about
 MIN_LENGTH = 4            # shortest and longest plate we accept (letters and digits only)
@@ -16,19 +19,6 @@ MAX_LENGTH = 10
 def clean(text):
     """Uppercase letters and digits only: 'abc 1234' -> 'ABC1234'."""
     return re.sub(r"[^A-Z0-9]", "", text.upper())
-
-
-def parse_camera(text):
-    """
-    A camera given on the command line:
-      '0'                              -> 0      (a USB or laptop camera number)
-      '-1'                             -> -1     (no camera)
-      'http://192.168.1.23:8080/video' -> the same text (a phone streaming its camera over Wi-Fi)
-    """
-    text = text.strip()
-    if "://" in text:
-        return text
-    return int(text)
 
 
 def pick_plate(results, min_confidence=MIN_CONFIDENCE):
@@ -66,39 +56,38 @@ def pick_plate(results, min_confidence=MIN_CONFIDENCE):
     return best
 
 
-class Debouncer:
+def normalize_tag(text):
     """
-    One reading can be wrong, so a plate is only sent after `confirm` readings in a row agree.
-    After it is sent, the same plate is ignored for `cooldown` seconds (a car waiting in front of the
-    camera must not open the gate or be logged again and again).
+    An RFID tag as hex text without separators and in capitals: '04:a3:b2:c1' -> '04A3B2C1'.
+    Returns '' for an empty tag (nothing was tapped) and None when the text is not a plausible tag.
     """
+    text = (text or "").strip()
+    if not text:
+        return ""
+    tag = re.sub(r"[\s:.-]", "", text).upper()
+    if re.fullmatch(r"[0-9A-F]{4,20}", tag):
+        return tag
+    return None
 
-    def __init__(self, confirm=2, cooldown=15.0, clock=time.monotonic):
-        self.confirm = confirm
-        self.cooldown = cooldown
-        self.clock = clock
-        self._plate = None
-        self._count = 0
-        self._sent = {}
 
-    def feed(self, plate):
-        """Give it the plate read in the latest frame (or None). Returns the plate when it should be sent."""
-        if plate is None:
-            self._plate, self._count = None, 0
-            return None
-        if plate == self._plate:
-            self._count += 1
-        else:
-            self._plate, self._count = plate, 1
-        if self._count < self.confirm:
-            return None
-        now = self.clock()
-        if now - self._sent.get(plate, float("-inf")) < self.cooldown:
-            return None
-        self._sent[plate] = now
-        self._plate, self._count = None, 0
-        return plate
+def build_gate_payload(device_id, direction, plate, tag):
+    """The body for POST /api/device/gate. The plate and the tag are left out when they were not read."""
+    payload = {"deviceId": device_id, "direction": direction}
+    if plate:
+        payload["identifier"] = plate
+    if tag:
+        payload["rfidTag"] = tag
+    return payload
 
+
+def board_answer(backend_answer, plate):
+    """What the board needs: open or not, a short message for the screen, and the plate that was read."""
+    allowed = bool(backend_answer.get("allowed"))
+    message = backend_answer.get("message") or backend_answer.get("reason") or ""
+    answer = {"allowed": allowed, "message": message, "plate": plate or ""}
+    if backend_answer.get("reason"):
+        answer["reason"] = backend_answer["reason"]
+    return answer
 
 class EspLink:
     """
@@ -110,6 +99,7 @@ class EspLink:
         self.port = serial_port
         self.wait_seconds = wait_seconds
         self.clock = clock
+        self.lock = threading.Lock()          # one conversation on the cable at a time
 
     @classmethod
     def open(cls, name):
@@ -120,12 +110,21 @@ class EspLink:
 
     def check(self, lane, plate):
         """Same job as asking the backend directly: returns {"allowed": bool, "message": str}."""
-        self.port.write(("PLATE,%s,%s\n" % (lane.direction, plate)).encode("ascii", "ignore"))
-        deadline = self.clock() + self.wait_seconds
-        while self.clock() < deadline:
-            line = self.port.readline().decode("utf-8", "ignore").strip()
-            if line.startswith("RESULT,"):
-                parts = line.split(",", 2)
-                if len(parts) >= 2:
-                    return {"allowed": parts[1] == "1", "message": parts[2] if len(parts) > 2 else ""}
-        return {"allowed": False, "message": "The ESP32 did not answer. Use the manual gate."}
+        with self.lock:
+            self.port.write(("PLATE,%s,%s\n" % (lane.direction, plate)).encode("ascii", "ignore"))
+            deadline = self.clock() + self.wait_seconds
+            while self.clock() < deadline:
+                line = self.port.readline().decode("utf-8", "ignore").strip()
+                if line.startswith("RESULT,"):
+                    parts = line.split(",", 2)
+                    if len(parts) >= 2:
+                        return {"allowed": parts[1] == "1", "message": parts[2] if len(parts) > 2 else ""}
+        return {"allowed": False, "message": "The board did not answer. Use the manual gate."}
+
+    def send_list(self, plates, pause=0.02):
+        """Gives the board the list of plates allowed in (see plate_sync.py). `pause` keeps a small board's buffer from filling."""
+        with self.lock:
+            for line in list_lines(plates):
+                self.port.write((line + "\n").encode("ascii", "ignore"))
+                if pause:
+                    time.sleep(pause)

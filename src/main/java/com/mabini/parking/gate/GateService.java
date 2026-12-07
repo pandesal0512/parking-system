@@ -88,10 +88,6 @@ public class GateService {
                 : leave(identifier, now);
     }
 
-    private static String shorten(String text) {
-        return text.length() <= 30 ? text : text.substring(0, 30);
-    }
-
     private GateResult enter(Long staffId, String identifier, LocalDateTime now) {
         Vehicle vehicle = vehicles.findByIdentifier(identifier).orElse(null);
         if (vehicle == null) {
@@ -101,11 +97,7 @@ public class GateService {
         return admit(staffId, identifier, vehicle, now);
     }
 
-    /* ------------------------- the gate hardware: plate + RFID tag ------------------------- */
-
-    /**
-     * The entry checks once the vehicle is known (found by its plate, or by its tag and plate).
-     */
+    /** The entry checks once the vehicle is known (found by its plate, or by its tag and plate). */
     private GateResult admit(Long staffId, String identifier, Vehicle vehicle, LocalDateTime now) {
         User owner = vehicle.getOwner();
         VehicleType type = vehicle.getVehicleType();
@@ -152,9 +144,11 @@ public class GateService {
                 Direction.IN, identifier, ownerName, type);
     }
 
+    /* ------------------------- the gate hardware: plate + RFID tag ------------------------- */
+
     /**
      * What the gate hardware sends: the plate the camera read and/or the RFID tag the reader read.
-     * <p>
+     *
      * Entry: with app.gate.require-both (the default) both are needed and they must belong to the same registered
      * vehicle. With require-both off, either one is enough (a tag and a plate that disagree are still refused).
      * Exit: either one is enough, so a vehicle is never trapped inside by a misread.
@@ -210,6 +204,10 @@ public class GateService {
         }
         String any = fromTag != null ? fromTag : (!plate.isEmpty() ? plate : shorten("TAG " + tag));
         return leave(any, now);
+    }
+
+    private static String shorten(String text) {
+        return text.length() <= 30 ? text : text.substring(0, 30);
     }
 
     /**

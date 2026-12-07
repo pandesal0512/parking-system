@@ -112,9 +112,7 @@ class AdminAndPenaltyTest {
         return token(username, PASSWORD);
     }
 
-    /**
-     * Vehicles are approved by the super admin. This makes that account once and signs it in.
-     */
+    /** Vehicles are approved by the super admin. This makes that account once and signs it in. */
     private String approver() throws Exception {
         return users.findByUsername("veh.approver").isEmpty()
                 ? createStaff("veh.approver", Role.SUPER_ADMIN)

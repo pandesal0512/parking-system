@@ -94,9 +94,10 @@ public record AppProperties(
 
     /**
      * requireBoth: at the entrance the gate needs the plate AND the RFID tag, and both must belong to the same
-     * registered vehicle. When false, either one is enough. Exits only ever need one of them.
+     * registered vehicle. When false (the default), the plate is used first and the RFID tag is the backup when the
+     * plate cannot be read or is not registered. A plate of another vehicle is still refused. Exits need only one.
      */
-    public record Gate(@DefaultValue("true") boolean requireBoth) {
+    public record Gate(@DefaultValue("false") boolean requireBoth) {
     }
 
     /** Entry and exit logs older than this many days are deleted by the nightly cleanup. */

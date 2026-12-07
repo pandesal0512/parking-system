@@ -75,9 +75,7 @@ public class VehicleController {
         return vehicleService.reject(id, current.id());
     }
 
-    /**
-     * Put an RFID tag on the vehicle (empty removes it).
-     */
+    /** Put an RFID tag on the vehicle (empty removes it). */
     @PutMapping("/manager/vehicles/{id}/rfid")
     @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public VehicleResponse setRfid(@PathVariable Long id, @Valid @RequestBody RfidRequest request) {

@@ -75,17 +75,13 @@ public class Reservation {
     @Column(length = 255)
     private String reviewNote;
 
-    /**
-     * MANUAL (made on the calendar) or SCHEDULE (reserved from the approved class schedule).
-     */
+    /** MANUAL (made on the calendar) or SCHEDULE (reserved from the approved class schedule). */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private ReservationSource source = ReservationSource.MANUAL;
 
-    /**
-     * Why a student needs parking outside their class schedule. The parking manager reads it when approving.
-     */
+    /** Why a student needs parking outside their class schedule. The parking manager reads it when approving. */
     @Column(length = 255)
     private String reason;
 

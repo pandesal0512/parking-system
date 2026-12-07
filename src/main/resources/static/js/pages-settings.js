@@ -25,7 +25,7 @@
         'cards.auto-reserve-default': ['Reserve class days automatically', 'Whether new students start with automatic reservation on, once their registration card is approved. Each student can change their own.'],
         'penalty.no-show-ban-threshold': ['Reservation ban after', 'How many no-shows before a user can no longer reserve.', 'no-shows'],
         'penalty.overstay-suspension-days': ['Overstay suspension', 'Days a user cannot reserve or enter after an overstay.', 'days'],
-        'gate.require-both': ['Entry needs', 'Plate + RFID: the plate and the RFID tag must match the same vehicle. Either one: a good plate or a good tag is enough. Exits only need one.'],
+        'gate.require-both': ['Entry needs', 'The plate is used first. The RFID tag is the backup when the plate cannot be read or is not registered. A plate or tag that belongs to another vehicle is refused. Exits need only one.'],
         'cards.required': ['Students must upload a card', 'A student has to upload the registration card before registering a vehicle.'],
         'cards.max-mb': ['Largest file', 'PDF files only.', 'MB']
     };

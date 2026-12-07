@@ -58,139 +58,25 @@
 
     // Sidebar groups: items with the same group appear under one heading, in the order listed here.
     const PAGES = [
-        {
-            id: 'dashboard',
-            label: 'Dashboard',
-            group: 'Today',
-            icon: 'home',
-            roles: STAFF,
-            render: Pages.dashboard,
-            wide: true
-        },
-        {
-            id: 'gate',
-            label: 'Gate',
-            group: 'Today',
-            icon: 'gate',
-            roles: ['PARKING_MANAGER'],
-            render: Pages.gate,
-            wide: true
-        },
-        {
-            id: 'activity',
-            label: 'Gate activity',
-            group: 'Today',
-            icon: 'clock',
-            roles: ['PARKING_MANAGER', 'SUPER_ADMIN'],
-            render: Pages.activity,
-            wide: true
-        },
+        { id: 'dashboard', label: 'Dashboard', group: 'Today', icon: 'home', roles: STAFF, render: Pages.dashboard, wide: true },
+        { id: 'gate', label: 'Gate', group: 'Today', icon: 'gate', roles: ['PARKING_MANAGER'], render: Pages.gate, wide: true },
+        { id: 'activity', label: 'Gate activity', group: 'Today', icon: 'clock', roles: ['PARKING_MANAGER', 'SUPER_ADMIN'], render: Pages.activity, wide: true },
         // The parking manager runs the lot: reservations, closed days and penalties, each its own page.
-        {
-            id: 'manage-reservations',
-            label: 'Reservations',
-            group: 'Parking',
-            icon: 'calendar',
-            roles: STAFF,
-            render: Pages.managerReservations,
-            wide: true
-        },
-        {
-            id: 'closed-days',
-            label: 'Closed days',
-            group: 'Parking',
-            icon: 'calendar',
-            roles: STAFF,
-            render: Pages.closedDays,
-            wide: true,
-            parent: 'manage-reservations'
-        },
-        {
-            id: 'penalties',
-            label: 'Penalties',
-            group: 'Parking',
-            icon: 'alert',
-            roles: STAFF,
-            render: Pages.penalties,
-            wide: true,
-            parent: 'manage-reservations'
-        },
+        { id: 'manage-reservations', label: 'Reservations', group: 'Parking', icon: 'calendar', roles: STAFF, render: Pages.managerReservations, wide: true },
+        { id: 'closed-days', label: 'Closed days', group: 'Parking', icon: 'calendar', roles: STAFF, render: Pages.closedDays, wide: true , parent: 'manage-reservations' },
+        { id: 'penalties', label: 'Penalties', group: 'Parking', icon: 'alert', roles: STAFF, render: Pages.penalties, wide: true , parent: 'manage-reservations' },
         // The super admin's people work: what is waiting, every person, and the audit trail.
-        {
-            id: 'approvals',
-            label: 'Approvals',
-            group: 'People',
-            icon: 'check',
-            roles: ['SUPER_ADMIN'],
-            render: Pages.approvals,
-            wide: true
-        },
-        {
-            id: 'people',
-            label: 'All people',
-            group: 'People',
-            icon: 'user',
-            roles: ['SUPER_ADMIN'],
-            render: Pages.people,
-            wide: true
-        },
-        {
-            id: 'audit',
-            label: 'Audit log',
-            group: 'People',
-            icon: 'eye',
-            roles: ['SUPER_ADMIN'],
-            render: Pages.auditLog,
-            wide: true
-        },
-        {
-            id: 'admin-settings',
-            label: 'Admin settings',
-            group: 'System',
-            icon: 'building',
-            roles: ['SUPER_ADMIN'],
-            render: Pages.adminSettings,
-            wide: true
-        },
-        {id: 'demo', label: 'Demo time', group: 'System', icon: 'refresh', roles: ['SUPER_ADMIN'], render: Pages.demo},
-        {
-            id: 'registration',
-            label: 'My registration',
-            group: 'My account',
-            icon: 'card',
-            roles: ['USER'],
-            render: Pages.vehicle
-        },
-        {
-            id: 'reservations',
-            label: 'Reservations',
-            group: 'My account',
-            icon: 'calendar',
-            roles: ['USER'],
-            render: Pages.reservations,
-            wide: true
-        },
-        {
-            id: 'logbook',
-            label: 'Log book',
-            group: 'My account',
-            icon: 'list',
-            roles: ['USER'],
-            render: Pages.logbook,
-            wide: true
-        },
-        {
-            id: 'my-penalties',
-            label: 'Warnings',
-            group: 'My account',
-            icon: 'alert',
-            roles: ['USER'],
-            userTypes: ['STUDENT'],
-            render: Pages.myPenalties,
-            wide: true
-        },
+        { id: 'approvals', label: 'Approvals', group: 'People', icon: 'check', roles: ['SUPER_ADMIN'], render: Pages.approvals, wide: true },
+        { id: 'people', label: 'All people', group: 'People', icon: 'user', roles: ['SUPER_ADMIN'], render: Pages.people, wide: true },
+        { id: 'audit', label: 'Audit log', group: 'People', icon: 'eye', roles: ['SUPER_ADMIN'], render: Pages.auditLog, wide: true },
+        { id: 'admin-settings', label: 'Admin settings', group: 'System', icon: 'building', roles: ['SUPER_ADMIN'], render: Pages.adminSettings, wide: true },
+        { id: 'demo', label: 'Demo time', group: 'System', icon: 'refresh', roles: ['SUPER_ADMIN'], render: Pages.demo },
+        { id: 'registration', label: 'My registration', group: 'My account', icon: 'card', roles: ['USER'], render: Pages.vehicle },
+        { id: 'reservations', label: 'Reservations', group: 'My account', icon: 'calendar', roles: ['USER'], render: Pages.reservations, wide: true },
+        { id: 'logbook', label: 'Log book', group: 'My account', icon: 'list', roles: ['USER'], render: Pages.logbook, wide: true },
+        { id: 'my-penalties', label: 'Warnings', group: 'My account', icon: 'alert', roles: ['USER'], userTypes: ['STUDENT'], render: Pages.myPenalties, wide: true },
         // Settings is opened from the account menu, not listed in the sidebar.
-        {id: 'settings', label: 'Settings', roles: ALL, render: renderSettings, inMenu: false}
+        { id: 'settings', label: 'Settings', roles: ALL, render: renderSettings, inMenu: false }
     ];
 
     const nav = document.getElementById('nav');
@@ -258,18 +144,18 @@
     /** Students and faculty ask for a new course or department. The super admin approves or rejects it. */
     function departmentSection(user) {
         const box = errorBox();
-        const done = el('div', {class: 'notice', role: 'status', hidden: true});
+        const done = el('div', { class: 'notice', role: 'status', hidden: true });
         const pendingSlot = el('div', {});
-        const options = [{value: '', label: 'Choose one'}].concat(
-            Object.entries(UI.LABELS.department).map(([value, text]) => ({value, label: text})));
+        const options = [{ value: '', label: 'Choose one' }].concat(
+            Object.entries(UI.LABELS.department).map(([value, text]) => ({ value, label: text })));
 
-        const form = el('form', {novalidate: true},
+        const form = el('form', { novalidate: true },
             box,
             field('department', 'Course or department', 'select', {
                 options, value: user.department || '',
                 hint: 'Your change is sent to the super admin. It takes effect once approved.'
             }),
-            el('button', {type: 'submit', class: 'btn'}, 'Request this change'));
+            el('button', { type: 'submit', class: 'btn' }, 'Request this change'));
 
         async function refresh() {
             const requests = await Api.get('/api/users/me/department-requests').catch(() => []);
@@ -277,11 +163,11 @@
             const lastDecided = requests.find((r) => r.status !== 'PENDING');
             const notes = [];
             if (waiting) {
-                notes.push(el('div', {class: 'notice'},
+                notes.push(el('div', { class: 'notice' },
                     'Waiting for the super admin to approve ' + label('department', waiting.requestedDepartment) + '.'));
             }
             if (lastDecided && lastDecided.status === 'REJECTED') {
-                notes.push(el('div', {class: 'notice caution'},
+                notes.push(el('div', { class: 'notice caution' },
                     'Your last request was not approved' + (lastDecided.reviewNote ? ': ' + lastDecided.reviewNote : '.')));
             }
             pendingSlot.replaceChildren(...notes);
@@ -294,12 +180,12 @@
             done.hidden = true;
             const value = form.elements.department.value;
             if (!value) {
-                showErrors(form, box, 'Some fields are invalid.', {department: 'Choose one of the courses or departments.'});
+                showErrors(form, box, 'Some fields are invalid.', { department: 'Choose one of the courses or departments.' });
                 return;
             }
             await busy(form.querySelector('button[type="submit"]'), async () => {
                 try {
-                    await Api.post('/api/users/me/department-requests', {department: value});
+                    await Api.post('/api/users/me/department-requests', { department: value });
                     done.textContent = 'Sent to the super admin for approval.';
                     done.hidden = false;
                     await refresh();
@@ -310,8 +196,8 @@
         });
 
         refresh();
-        return el('section', {id: 'department'},
-            el('h3', {class: 'section'}, 'Change course or department'),
+        return el('section', { id: 'department' },
+            el('h3', { class: 'section' }, 'Change course or department'),
             pendingSlot, done, form);
     }
 
@@ -336,10 +222,7 @@
         const form = el('form', { novalidate: true },
             box,
             field('currentPassword', 'Current password', 'password', { autocomplete: 'current-password' }),
-            field('newPassword', 'New password', 'password', {
-                autocomplete: 'new-password',
-                hint: 'At least 10 characters, with letters and numbers.'
-            }),
+            field('newPassword', 'New password', 'password', { autocomplete: 'new-password', hint: 'At least 10 characters, with letters and numbers.' }),
             field('confirm', 'Confirm new password', 'password', { autocomplete: 'new-password' }),
             el('button', { type: 'submit', class: 'btn' }, 'Change password'));
 
@@ -407,10 +290,10 @@
     }
 
     function linkFor(p) {
-        return el('a', {href: '#' + p.id, 'data-page': p.id},
+        return el('a', { href: '#' + p.id, 'data-page': p.id },
             p.icon && UI.icon ? UI.icon(p.icon) : null,
             el('span', {}, p.label),
-            p.id === 'approvals' ? el('span', {class: 'nav-count', hidden: true}) : null);
+            p.id === 'approvals' ? el('span', { class: 'nav-count', hidden: true }) : null);
     }
 
     function buildMenu() {
@@ -428,23 +311,15 @@
         if (here) openParents.add(here.parent || here.id);
 
         for (const [name, pages] of groups) {
-            if (name) nav.append(el('div', {class: 'nav-section'}, name));
+            if (name) nav.append(el('div', { class: 'nav-section' }, name));
             nav.append(el('ul', {}, pages.map((p) => {
                 const kids = visible.filter((c) => c.parent === p.id);
                 if (!kids.length) return el('li', {}, linkFor(p));
-                const toggle = el('button', {
-                    type: 'button', class: 'nav-chevron', 'data-toggle': p.id,
-                    'aria-label': 'Show ' + p.label + ' sub-pages', 'aria-expanded': 'false'
-                }, UI.icon('chevron'));
-                toggle.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    setParentOpen(p.id, !openParents.has(p.id));
-                });
-                const row = el('ul', {
-                    class: 'nav-group-items',
-                    'data-parent': p.id
-                }, kids.map((c) => el('li', {}, linkFor(c))));
-                return el('li', {}, el('div', {class: 'nav-parent'}, linkFor(p), toggle), row);
+                const toggle = el('button', { type: 'button', class: 'nav-chevron', 'data-toggle': p.id,
+                    'aria-label': 'Show ' + p.label + ' sub-pages', 'aria-expanded': 'false' }, UI.icon('chevron'));
+                toggle.addEventListener('click', (e) => { e.preventDefault(); setParentOpen(p.id, !openParents.has(p.id)); });
+                const row = el('ul', { class: 'nav-group-items', 'data-parent': p.id }, kids.map((c) => el('li', {}, linkFor(c))));
+                return el('li', {}, el('div', { class: 'nav-parent' }, linkFor(p), toggle), row);
             })));
         }
         openParents.forEach((id) => setParentOpen(id, true));
@@ -464,17 +339,15 @@
             const total = cards.length + vehicles.filter((v) => v.status === 'PENDING').length + changes.length;
             let count = link.querySelector('.nav-count');
             if (!count) {
-                count = el('span', {class: 'badge wait nav-count'});
+                count = el('span', { class: 'badge wait nav-count' });
                 link.append(count);
             }
             count.textContent = String(total);
             count.hidden = total === 0;
             window.__approvalTotal = total;                       // the Control center list shows it too
             window.dispatchEvent(new Event('approvals-count'));
-        } catch (e) { /* not critical: the menu just shows no count */
-        }
+        } catch (e) { /* not critical: the menu just shows no count */ }
     }
-
     window.refreshApprovalCount = refreshApprovalCount;
 
     /** Goes to the People list, even when it is already the current page. */

@@ -23,13 +23,13 @@ The manual **Gate** page in the web app stays as the fallback. It uses exactly t
 
 ## 1. What each part does
 
-| Part                                                     | Job                                                                                                                                                                                                |
-|----------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **ESP32-S3 camera board** (one per lane)                 | Reads the RFID tag, takes a picture of the plate, sends both to the gate laptop over Wi-Fi, then shows the answer: green or red LED, beep, and (IN board only) lifts the barrier. Decides nothing. |
-| **RFID reader (RC522 / MFRC522)** on each board          | Reads the tag the driver taps. Each vehicle carries one tag.                                                                                                                                       |
-| **Gate laptop** running `tools/plate_gate.py`            | Reads the plate from the picture (Python OCR, EasyOCR), asks the backend, sends the answer to the board. No camera or USB cable is connected to the laptop.                                        |
-| **Backend**                                              | Makes the decision, writes the log, shows the board as Online on the Gate page.                                                                                                                    |
-| **Vehicle sensor** (optional, IR obstacle or ultrasonic) | Tells the board a vehicle is at the gate even if the tag is not tapped. Without a tag, a refusal is expected while both are required.                                                              |
+| Part | Job |
+|---|---|
+| **ESP32-S3 camera board** (one per lane) | Reads the RFID tag, takes a picture of the plate, sends both to the gate laptop over Wi-Fi, then shows the answer: green or red LED, beep, and (IN board only) lifts the barrier. Decides nothing. |
+| **RFID reader (RC522 / MFRC522)** on each board | Reads the tag the driver taps. Each vehicle carries one tag. |
+| **Gate laptop** running `tools/plate_gate.py` | Reads the plate from the picture (Python OCR, EasyOCR), asks the backend, sends the answer to the board. No camera or USB cable is connected to the laptop. |
+| **Backend** | Makes the decision, writes the log, shows the board as Online on the Gate page. |
+| **Vehicle sensor** (optional, IR obstacle or ultrasonic) | Tells the board a vehicle is at the gate even if the tag is not tapped. Without a tag, a refusal is expected while both are required. |
 
 OCR is not done on the ESP32. The laptop does it. The backend does not care how the plate text was obtained, it just
 needs the text and the tag number. Spaces, dashes and lower case in the plate are cleaned by the backend, so `abc-1234`
@@ -40,12 +40,12 @@ is fine. A tag is hex text such as `04A3B2C1`, and `04:a3:b2:c1` is cleaned to t
 By default **an entry needs both** the plate and the RFID tag, and they must belong to the **same** registered vehicle.
 This stops a borrowed tag on another vehicle and a copied plate without the tag.
 
-| Situation                                                            | Entry (`IN`)                                                                   | Exit (`OUT`)                                            |
-|----------------------------------------------------------------------|--------------------------------------------------------------------------------|---------------------------------------------------------|
-| Plate and tag read, same vehicle                                     | normal checks (approved, active owner, not suspended, not inside, reservation) | allowed                                                 |
-| Only the plate, or only the tag                                      | refused: `INCOMPLETE_ID`                                                       | allowed (the vehicle is found by the one that was read) |
-| Tag not registered to any vehicle                                    | refused: `UNKNOWN_TAG`                                                         | allowed                                                 |
-| Plate and tag belong to different vehicles, or one is not registered | refused: `TAG_MISMATCH`                                                        | allowed                                                 |
+| Situation | Entry (`IN`) | Exit (`OUT`) |
+|---|---|---|
+| Plate and tag read, same vehicle | normal checks (approved, active owner, not suspended, not inside, reservation) | allowed |
+| Only the plate, or only the tag | refused: `INCOMPLETE_ID` | allowed (the vehicle is found by the one that was read) |
+| Tag not registered to any vehicle | refused: `UNKNOWN_TAG` | allowed |
+| Plate and tag belong to different vehicles, or one is not registered | refused: `TAG_MISMATCH` | allowed |
 
 The setting `app.gate.require-both` (default `true`) in `application.properties` decides this. With `false`, either
 the plate or the tag is enough for an entry; if both are sent they still must agree. **Exits are always lenient**: a
@@ -53,11 +53,9 @@ vehicle is never trapped inside.
 
 ### Assigning a tag to a vehicle
 
-Only the **super admin** assigns tags. In the web app, open the **People** page, open the person, go to the **Vehicle**
-tab, and type the
-tag number in the RFID tag field, then press **Save tag**. (The vehicle can be approved before or after.) To get the
-number: tap the tag on any gate board with the Serial Monitor open (115200 baud). It prints `TAG 04A3B2C1`. Copy that
-text. A tag can belong to only one vehicle. A vehicle without a tag
+Only the **super admin** assigns tags. In the web app, open the **People** page, open the person, go to the **Vehicle** tab, and type the
+tag number in the RFID tag field, then press **Save tag**. (The vehicle can be approved before or after.) To get the number: tap the tag on any gate board with the Serial Monitor open
+(115200 baud). It prints `TAG 04A3B2C1`. Copy that text. A tag can belong to only one vehicle. A vehicle without a tag
 cannot enter while both are required.
 
 ## 3. Set up (once)
@@ -68,19 +66,17 @@ cannot enter while both are required.
    - Or in `application-local.properties`: `app.device.api-key=your-long-random-key`
    Without a key the hardware endpoints are **off** (they answer 403).
 2. **Same network.** The server computer running the backend, the gate laptop and the boards must be on the same Wi-Fi
-   (a phone hotspot works). Find the gate laptop's address: Windows `ipconfig` (IPv4 Address, for example
-   `192.168.1.20`).
+   (a phone hotspot works). Find the gate laptop's address: Windows `ipconfig` (IPv4 Address, for example `192.168.1.20`).
    The boards send their pictures to `http://<gate laptop address>:8090`, **not** `localhost` (on the board, localhost
    is the board itself).
 3. **Firewall.** Windows asks to allow Python (and Java on the server computer) on private networks the first time.
    Allow it. If a board cannot connect, this is the first thing to check. Test from a phone's browser:
    `http://192.168.1.20:8090/health` should show `{"ok": true}`.
 4. **Test without hardware** using the scripts in this project:
-    - The backend alone: `python tools/fake_gate.py --url http://localhost:8080 --key your-long-random-key`
-      then type `ABC1234 04A3B2C1` (a plate and a tag). It prints `OPEN THE BARRIER` or `KEEP IT CLOSED` with the
-      reason.
-    - The plate reader with a photo: `python tools/plate_gate.py --test-image car.jpg --rfid 04A3B2C1 --direction IN`
-      The dashboard shows the device as **Online** under "Gate hardware".
+   - The backend alone: `python tools/fake_gate.py --url http://localhost:8080 --key your-long-random-key`
+     then type `ABC1234 04A3B2C1` (a plate and a tag). It prints `OPEN THE BARRIER` or `KEEP IT CLOSED` with the reason.
+   - The plate reader with a photo: `python tools/plate_gate.py --test-image car.jpg --rfid 04A3B2C1 --direction IN`
+   The dashboard shows the device as **Online** under "Gate hardware".
 
 ## 4. The API
 
@@ -126,27 +122,25 @@ also counts.
 
 ### Errors
 
-| HTTP | `code`                                     | Meaning                                                                  |
-|------|--------------------------------------------|--------------------------------------------------------------------------|
-| 401  | `INVALID_DEVICE_KEY`                       | Header missing or key wrong                                              |
-| 403  | `DEVICE_API_DISABLED`                      | The server has no `DEVICE_API_KEY`                                       |
-| 400  | `VALIDATION_FAILED` / `INVALID_IDENTIFIER` | Empty or malformed plate, tag or deviceId, or neither plate nor tag sent |
+| HTTP | `code` | Meaning |
+|---|---|---|
+| 401 | `INVALID_DEVICE_KEY` | Header missing or key wrong |
+| 403 | `DEVICE_API_DISABLED` | The server has no `DEVICE_API_KEY` |
+| 400 | `VALIDATION_FAILED` / `INVALID_IDENTIFIER` | Empty or malformed plate, tag or deviceId, or neither plate nor tag sent |
 
 ## 5. The gate laptop's reader service
 
 `tools/plate_gate.py` listens on port 8090 (`--port` changes it). The boards call it. It is the only thing that talks to
 the backend with the device key, so the key is **not** stored in the boards.
 
-| Call              | What the board sends                                                                                                                                                                                                 | What comes back                                                                         |
-|-------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| `POST /read`      | The JPEG picture as the body. Headers: `X-Direction: IN` or `OUT`, `X-Device-Id: gate-entry`, `X-Rfid: 04A3B2C1` (empty if no tag), `X-Reader-Token: <READER_TOKEN>` (only when `READER_TOKEN` is set on the laptop) | `{"allowed": true, "message": "Entry recorded...", "plate": "ABC1234", "reason": null}` |
-| `POST /heartbeat` | Headers `X-Device-Id`, `X-Reader-Token`                                                                                                                                                                              | `{"ok": true}`                                                                          |
-| `GET /health`     | nothing                                                                                                                                                                                                              | `{"ok": true}`                                                                          |
+| Call | What the board sends | What comes back |
+|---|---|---|
+| `POST /read` | The JPEG picture as the body. Headers: `X-Direction: IN` or `OUT`, `X-Device-Id: gate-entry`, `X-Rfid: 04A3B2C1` (empty if no tag), `X-Reader-Token: <READER_TOKEN>` (only when `READER_TOKEN` is set on the laptop) | `{"allowed": true, "message": "Entry recorded...", "plate": "ABC1234", "reason": null}` |
+| `POST /heartbeat` | Headers `X-Device-Id`, `X-Reader-Token` | `{"ok": true}` |
+| `GET /health` | nothing | `{"ok": true}` |
 
-The reader answers 400 for a wrong direction, device id, tag or a missing picture, 401 for a wrong token, 413 for a
-picture
-over 3 MB. If the OCR finds no plate, only the tag goes to the backend, which refuses with `INCOMPLETE_ID` while both
-are
+The reader answers 400 for a wrong direction, device id, tag or a missing picture, 401 for a wrong token, 413 for a picture
+over 3 MB. If the OCR finds no plate, only the tag goes to the backend, which refuses with `INCOMPLETE_ID` while both are
 required. If nothing at all was read the answer is `allowed: false` with reason `NO_READ`.
 
 Set a `READER_TOKEN` (an environment variable on the laptop and the same text in the sketch) so only your boards can
@@ -172,8 +166,8 @@ each heartbeat. Ask for it if needed.
 ## 8. The boards: ESP32-S3 camera + RFID
 
 We use **two ESP32-S3 camera boards**, one at the entrance and one at the exit. They run the same sketch,
-`esp32/gate_controller/gate_controller.ino`. The only difference is `DIRECTION` and `DEVICE_ID` at the top (`"IN"` and
-`"gate-entry"`, or `"OUT"` and `"gate-exit"`). Only the entrance board moves the barrier.
+`esp32/gate_controller/gate_controller.ino`. The only difference is `DIRECTION` and `DEVICE_ID` at the top
+(`"IN"` and `"gate-entry"`, or `"OUT"` and `"gate-exit"`). Only the entrance board moves the barrier.
 
 Step by step (full walkthrough in `docs/ESP32_SETUP.md`):
 
@@ -188,20 +182,20 @@ Step by step (full walkthrough in `docs/ESP32_SETUP.md`):
 
 ### Wiring (pin numbers are placeholders: check them against your board's pin table)
 
-| Part                          | Connects to                                                                                                                                 | Sketch constant |
-|-------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|-----------------|
-| Camera (OV2640, on the board) | The board's own camera connector. The sketch uses the commonly published Freenove ESP32-S3-WROOM CAM pin map. **Verify it for your board.** | `CAM_PIN_*`     |
-| RC522 `SDA` (SS)              | GPIO 41                                                                                                                                     | `RFID_SS`       |
-| RC522 `SCK`                   | GPIO 14                                                                                                                                     | `RFID_SCK`      |
-| RC522 `MOSI`                  | GPIO 47                                                                                                                                     | `RFID_MOSI`     |
-| RC522 `MISO`                  | GPIO 21                                                                                                                                     | `RFID_MISO`     |
-| RC522 `RST`                   | GPIO 42                                                                                                                                     | `RFID_RST`      |
-| RC522 `3.3V` and `GND`        | 3.3V (never 5V) and GND                                                                                                                     |                 |
-| Barrier servo (SG90) signal   | GPIO 1 (IN board only). Power from 5V, share GND with the board                                                                             | `SERVO_PIN`     |
-| Green LED + resistor          | GPIO 38                                                                                                                                     | `LED_GREEN`     |
-| Red LED + resistor            | GPIO 39                                                                                                                                     | `LED_RED`       |
-| Active buzzer                 | GPIO 40 (or `-1` for none)                                                                                                                  | `BUZZER`        |
-| Vehicle sensor (optional)     | A free GPIO, LOW when a vehicle is in front. `-1` = none                                                                                    | `IR_PIN`        |
+| Part | Connects to | Sketch constant |
+|---|---|---|
+| Camera (OV2640, on the board) | The board's own camera connector. The sketch uses the commonly published Freenove ESP32-S3-WROOM CAM pin map. **Verify it for your board.** | `CAM_PIN_*` |
+| RC522 `SDA` (SS) | GPIO 41 | `RFID_SS` |
+| RC522 `SCK` | GPIO 14 | `RFID_SCK` |
+| RC522 `MOSI` | GPIO 47 | `RFID_MOSI` |
+| RC522 `MISO` | GPIO 21 | `RFID_MISO` |
+| RC522 `RST` | GPIO 42 | `RFID_RST` |
+| RC522 `3.3V` and `GND` | 3.3V (never 5V) and GND | |
+| Barrier servo (SG90) signal | GPIO 1 (IN board only). Power from 5V, share GND with the board | `SERVO_PIN` |
+| Green LED + resistor | GPIO 38 | `LED_GREEN` |
+| Red LED + resistor | GPIO 39 | `LED_RED` |
+| Active buzzer | GPIO 40 (or `-1` for none) | `BUZZER` |
+| Vehicle sensor (optional) | A free GPIO, LOW when a vehicle is in front. `-1` = none | `IR_PIN` |
 
 Pins already used by the camera cannot be used for anything else. On the ESP32-S3 also avoid pins 0, 19, 20, 45 and 46
 (boot and USB) and any pin used by PSRAM on your module. Mount the camera 20 to 40 cm from the plate, level, with good
@@ -212,10 +206,8 @@ light, so the plate fills a good part of the picture.
 - The device key is a shared secret on a local network. It lives on the gate laptop (environment variable
   `DEVICE_API_KEY`), not in the boards. Keep it out of git and out of screenshots.
   Anyone who has it can send plates to the gate endpoint, so treat it like a password.
-- The `READER_TOKEN` stops other devices on the Wi-Fi from sending pictures to the reader. It is in the sketch, so keep
-  the
+- The `READER_TOKEN` stops other devices on the Wi-Fi from sending pictures to the reader. It is in the sketch, so keep the
   sketch private and change the token if a board is lost.
-- Plain HTTP on a private Wi-Fi is fine for this miniature model. Do not expose the backend or the reader to the
-  internet.
+- Plain HTTP on a private Wi-Fi is fine for this miniature model. Do not expose the backend or the reader to the internet.
 - RFID tags can be copied. That is why the plate must match too.
 - A device key can only call `/api/device/**`. It cannot read users, change capacity or see the dashboard.

@@ -66,22 +66,14 @@ public class ReservationService {
         this.clock = clock;
     }
 
-    private static String cleanReason(String reason) {
-        return (reason == null || reason.isBlank()) ? null : reason.trim();
-    }
-
-    /* ------------------------- availability ------------------------- */
-
-    /**
-     * A person's reservations for the super admin's person page: newest first, most recent 60.
-     */
+    /** A person's reservations for the super admin's person page: newest first, most recent 60. */
     @Transactional(readOnly = true)
     public List<ReservationResponse> forPerson(Long userId) {
         return reservations.findByUserIdOrderByStartTimeDesc(userId).stream()
                 .limit(60).map(r -> ReservationResponse.from(r, false)).toList();
     }
 
-    /* ------------------------- user actions ------------------------- */
+    /* ------------------------- availability ------------------------- */
 
     @Transactional(readOnly = true)
     public AvailabilityResponse availability(Long userId, VehicleType type, LocalDateTime start, LocalDateTime end) {
@@ -98,6 +90,8 @@ public class ReservationService {
         int peak = peakReserved(area, type, start, end);
         return new AvailabilityResponse(area, type, start, end, capacity, peak, Math.max(0, capacity - peak));
     }
+
+    /* ------------------------- user actions ------------------------- */
 
     /** A reservation made on the calendar. It waits for approval (unless auto-approve is on). */
     @Transactional
@@ -134,9 +128,7 @@ public class ReservationService {
         return book(user, vehicle, start, end, now, ReservationSource.SCHEDULE, null, false, ReservationStatus.ACTIVE);
     }
 
-    /**
-     * The checks that apply before anyone may reserve: not banned, not suspended, and an approved vehicle.
-     */
+    /** The checks that apply before anyone may reserve: not banned, not suspended, and an approved vehicle. */
     @Transactional(readOnly = true)
     public Vehicle requireReservingAllowed(User user, LocalDateTime now) {
         if (user.isRegistrationBanned()) {
@@ -157,9 +149,7 @@ public class ReservationService {
         return vehicle;
     }
 
-    /**
-     * The shared booking steps: lock the capacity, check the rules, save.
-     */
+    /** The shared booking steps: lock the capacity, check the rules, save. */
     private ReservationResponse book(User user, Vehicle vehicle, LocalDateTime start, LocalDateTime end,
                                      LocalDateTime now, ReservationSource source, String reason,
                                      boolean reasonRequired, ReservationStatus status) {
@@ -214,9 +204,7 @@ public class ReservationService {
         return ReservationResponse.from(saved, isCancellable(saved, now));
     }
 
-    /**
-     * True when the whole window sits inside the day's class hours from the user's approved card.
-     */
+    /** True when the whole window sits inside the day's class hours from the user's approved card. */
     private boolean insideSchedule(Long userId, LocalDateTime start, LocalDateTime end) {
         if (!start.toLocalDate().equals(end.toLocalDate())) {
             return false;
@@ -225,6 +213,10 @@ public class ReservationService {
         return window != null
                 && !start.toLocalTime().isBefore(window.start())
                 && !end.toLocalTime().isAfter(window.end());
+    }
+
+    private static String cleanReason(String reason) {
+        return (reason == null || reason.isBlank()) ? null : reason.trim();
     }
 
     @Transactional(readOnly = true)

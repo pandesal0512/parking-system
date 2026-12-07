@@ -8,15 +8,15 @@ REM  The jar (parking-system-0.1.0.jar) must be in this same folder.
 REM ==============================================================
 
 REM --- change these -----------------------------------------------
-REM Database password for the MySQL user parking_app. Must match MySQL.
-set "SPRING_DATASOURCE_PASSWORD=admin123456789"
+REM Database password for the MySQL user parking_app.
+set "SPRING_DATASOURCE_PASSWORD=CHANGE_ME"
 REM Long random text, at least 32 characters. Keeps logins valid across restarts.
-set "JWT_SECRET=ParkingSys2026KeyXq7mRt9LwVb4ZnHc8"
+set "JWT_SECRET=CHANGE_ME_TO_A_LONG_RANDOM_STRING_OF_32_OR_MORE_CHARACTERS"
 REM Password for the first super admin account (used only when it is created).
 REM At least 10 characters, with letters and numbers, and not a common password.
-set "SEED_ADMIN_PASSWORD=admin123456789"
+set "SEED_ADMIN_PASSWORD=CHANGE_ME"
 REM Must be the same as DEVICE_API_KEY on the gate computer (run-gate.bat).
-set "DEVICE_API_KEY=GateKey2026Mabini"
+set "DEVICE_API_KEY=CHANGE_ME"
 REM Database location. Keep localhost when MySQL is on this computer.
 set "SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3306/parking_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Manila"
 REM ----------------------------------------------------------------

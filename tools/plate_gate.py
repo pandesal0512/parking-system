@@ -59,7 +59,7 @@ def ask_backend(backend, key, payload):
     """POST /api/device/gate. A refusal is a normal answer; only network or key problems become a made-up refusal."""
     try:
         return post_backend(backend, key, "/api/device/gate", payload)
-    except urllib.error.HTTPError as e:  # must come before URLError (it is a subclass)
+    except urllib.error.HTTPError as e:      # must come before URLError (it is a subclass)
         return {"allowed": False, "reason": "SERVER_ERROR",
                 "message": f"Server refused the request ({e.code}). Check the device key."}
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -93,7 +93,7 @@ def make_handler(ocr, send, heartbeat, reader_token):
     class Handler(BaseHTTPRequestHandler):
         server_version = "GateReader"
 
-        def log_message(self, fmt, *args):  # one clean line per read is printed by do_POST instead
+        def log_message(self, fmt, *args):      # one clean line per read is printed by do_POST instead
             pass
 
         def _json(self, status, body):
@@ -144,7 +144,7 @@ def make_handler(ocr, send, heartbeat, reader_token):
                     self._json(404, {"message": "Not found."})
             except RequestError as e:
                 self._json(400, {"allowed": False, "message": str(e)})
-            except Exception as e:  # a bad picture must not stop the reader
+            except Exception as e:               # a bad picture must not stop the reader
                 print(f"[{device_id}] reading failed: {e}", flush=True)
                 self._json(500, {"allowed": False, "message": "The reader could not process the picture."})
 
@@ -155,12 +155,11 @@ def load_ocr():
     import easyocr
     print("Loading the plate reader (the first run downloads its model)...", flush=True)
     reader = easyocr.Reader(["en"], gpu=False)
-    lock = threading.Lock()  # one picture at a time: the model is shared by both lanes
+    lock = threading.Lock()                      # one picture at a time: the model is shared by both lanes
 
     def ocr(image):
         with lock:
-            return reader.readtext(image)  # easyocr accepts the JPEG bytes directly
-
+            return reader.readtext(image)        # easyocr accepts the JPEG bytes directly
     return ocr
 
 
@@ -168,8 +167,7 @@ def main():
     parser = argparse.ArgumentParser(description="Gate reader service for the ESP32-S3 camera boards")
     parser.add_argument("--backend", default=os.environ.get("PARKING_BACKEND", "http://localhost:8080"))
     parser.add_argument("--port", type=int, default=8090, help="port the boards send their pictures to (default 8090)")
-    parser.add_argument("--test-image", metavar="FILE",
-                        help="try one picture without a board, print the answer and exit")
+    parser.add_argument("--test-image", metavar="FILE", help="try one picture without a board, print the answer and exit")
     parser.add_argument("--rfid", default="", help="with --test-image: the RFID tag to send, for example 04A3B2C1")
     parser.add_argument("--direction", default="IN", help="with --test-image: IN or OUT")
     parser.add_argument("--device-id", default="gate-test", help="with --test-image: the device name")

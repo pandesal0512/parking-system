@@ -10,8 +10,7 @@
     /* =====================================================================
        Registration card helpers (students): the card, its schedule, and the upload form
        ===================================================================== */
-    const planDayFmt = new Intl.DateTimeFormat('en-PH', {weekday: 'short', month: 'short', day: 'numeric'});
-
+    const planDayFmt = new Intl.DateTimeFormat('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
     /** "2026-12-03" as "Thu, Dec 3". */
     function planDayLabel(iso) {
         const [y, m, d] = String(iso).split('-').map(Number);
@@ -20,11 +19,11 @@
 
     function cardNotice(card) {
         if (card.status === 'APPROVED') {
-            return el('div', {class: 'notice', role: 'status'}, card.autoReserve
+            return el('div', { class: 'notice', role: 'status' }, card.autoReserve
                 ? ['Approved. Your class days are reserved for you automatically. See them on the ',
-                    el('a', {href: '#reservations'}, 'Reservations page'), ', where you can also remove a day or turn this off.']
+                    el('a', { href: '#reservations' }, 'Reservations page'), ', where you can also remove a day or turn this off.']
                 : ['Approved. Automatic reservation is off. You can ',
-                    el('a', {href: '#reservations'}, 'reserve your class days'), ' on the Reservations page.']);
+                    el('a', { href: '#reservations' }, 'reserve your class days'), ' on the Reservations page.']);
         }
         if (card.status === 'REJECTED') {
             return notice('The super admin did not approve this card' + (card.reviewNote ? ': ' + card.reviewNote : '.')
@@ -36,7 +35,7 @@
     function scheduleTable(meetings) {
         const rows = (meetings || []).map((m) => [
             label('weekday', m.day),
-            el('span', {class: 'nowrap'}, UI.formatClock(m.start) + ' to ' + UI.formatClock(m.end)),
+            el('span', { class: 'nowrap' }, UI.formatClock(m.start) + ' to ' + UI.formatClock(m.end)),
             [m.code, m.title].filter(Boolean).join(' - ')
         ]);
         return table(['Day', 'Time', 'Subject'], rows, 'No classes were found on the card.');
@@ -45,20 +44,20 @@
     /** Upload (or replace) the card. `after(message)` is called when it worked. */
     function cardUploadForm(card, after) {
         const box = errorBox();
-        const form = el('form', {novalidate: true},
+        const form = el('form', { novalidate: true },
             box,
             field('card', card ? 'Upload a new registration card (PDF)' : 'Registration card (PDF)', 'file', {
-                required: false, attrs: {accept: 'application/pdf,.pdf'},
+                required: false, attrs: { accept: 'application/pdf,.pdf' },
                 hint: card ? 'A new card is sent to the super admin for approval again.'
                     : 'Print it from the student portal as a PDF. The super admin checks it, and your class schedule is read from it.'
             }),
-            el('button', {type: 'submit', class: 'btn'}, card ? 'Replace card' : 'Upload card'));
+            el('button', { type: 'submit', class: 'btn' }, card ? 'Replace card' : 'Upload card'));
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             clearErrors(form, box);
             const file = form.elements.card.files[0];
             if (!file) {
-                showErrors(form, box, 'Some fields are invalid.', {card: 'Choose the PDF file first.'});
+                showErrors(form, box, 'Some fields are invalid.', { card: 'Choose the PDF file first.' });
                 return;
             }
             await busy(form.querySelector('button[type="submit"]'), async () => {
@@ -78,18 +77,17 @@
     /** The student's card with its status and schedule, and the form to replace it. */
     function cardPanel() {
         const slot = el('div', {}, loading());
-
         async function load(message) {
             let card = null;
             try {
                 card = await Api.get('/api/schedule/card');
             } catch (err) {
                 if (!(err.status === 404 && err.code === 'NO_CARD')) {
-                    slot.replaceChildren(el('h2', {class: 'section'}, 'Registration card'), notice(err.message, 'error'));
+                    slot.replaceChildren(el('h2', { class: 'section' }, 'Registration card'), notice(err.message, 'error'));
                     return;
                 }
             }
-            const parts = [el('h2', {class: 'section'}, 'Registration card')];
+            const parts = [el('h2', { class: 'section' }, 'Registration card')];
             if (message) parts.push(notice(message));
             if (!card) {
                 parts.push(notice('You have not uploaded your registration card yet. Upload it to reserve your class days in one go.', 'caution'));
@@ -100,7 +98,6 @@
             parts.push(cardUploadForm(card, load));
             slot.replaceChildren(...parts);
         }
-
         load();
         return slot;
     }
@@ -130,11 +127,7 @@
             const student = me.userType === 'STUDENT';
             let hasCard = false;
             if (student) {
-                try {
-                    await Api.get('/api/schedule/card');
-                    hasCard = true;
-                } catch (err) { /* no card yet */
-                }
+                try { await Api.get('/api/schedule/card'); hasCard = true; } catch (err) { /* no card yet */ }
             }
             body.replaceChildren(
                 notice(student && !hasCard
@@ -200,7 +193,7 @@
                 field('model', 'Model (optional)', 'text', { required: false, value: existing && existing.model, attrs: { maxlength: 50 } }),
                 field('color', 'Color (optional)', 'text', { required: false, value: existing && existing.color, attrs: { maxlength: 30 } }),
                 cardMode ? field('card', cardMode === 'required' ? 'Registration card (PDF)' : 'Registration card (PDF, optional)', 'file', {
-                    required: false, attrs: {accept: 'application/pdf,.pdf'},
+                    required: false, attrs: { accept: 'application/pdf,.pdf' },
                     hint: 'Print it from the student portal as a PDF. The super admin approves it, and your class schedule is read from it.'
                 }) : null,
                 existing ? el('p', { class: 'hint-block' },
@@ -213,7 +206,7 @@
                 const f = form.elements;
                 const file = cardMode ? f.card.files[0] : null;
                 if (cardMode === 'required' && !file) {
-                    showErrors(form, box, 'Some fields are invalid.', {card: 'Upload your registration card (a PDF from the student portal).'});
+                    showErrors(form, box, 'Some fields are invalid.', { card: 'Upload your registration card (a PDF from the student portal).' });
                     return;
                 }
                 const button = form.querySelector('button[type="submit"]');
@@ -276,7 +269,7 @@
 
         const title = el('strong', { class: 'cal-title' });
         const grid = el('div', { class: 'cal-grid' });
-        const hint = el('p', {class: 'soft cal-hint'}, o.hint ||
+        const hint = el('p', { class: 'soft cal-hint' }, o.hint ||
             'Tap a day to reserve it. For several days in a row, tap the first day, then the last day. Holidays (crossed out) cannot be reserved.');
         const prev = el('button', { type: 'button', class: 'btn small quiet', 'aria-label': 'Previous month' }, '\u2039');
         const next = el('button', { type: 'button', class: 'btn small quiet', 'aria-label': 'Next month' }, '\u203A');
@@ -370,7 +363,7 @@
                 if (err.status === 404 && err.code === 'NO_VEHICLE') {
                     top.replaceChildren(el('div', { class: 'notice caution', role: 'status' },
                         'Register your vehicle before you reserve parking. ',
-                        el('a', {href: '#registration'}, 'Register a vehicle'), '.'));
+                        el('a', { href: '#registration' }, 'Register a vehicle'), '.'));
                 } else {
                     top.replaceChildren(notice(err.message, 'error'));
                 }
@@ -382,13 +375,12 @@
                 top.replaceChildren(el('div', { class: 'notice caution', role: 'status' },
                     'Your vehicle is not approved yet (' + label('vehicleStatus', vehicle.status).toLowerCase()
                     + '). You can reserve parking once it is approved. ',
-                    el('a', {href: '#registration'}, 'View my registration'), '.'));
+                    el('a', { href: '#registration' }, 'View my registration'), '.'));
             } else {
                 let closed = new Map();
                 try {
                     closed = new Map((await Api.get('/api/holidays')).map((h) => [h.date, h.name]));
-                } catch (err) { /* no list: the server still refuses holidays */
-                }
+                } catch (err) { /* no list: the server still refuses holidays */ }
                 const parts = [];
                 if (me.userType === 'STUDENT') parts.push(await scheduleSection());
                 parts.push(buildForm(closed));
@@ -400,7 +392,7 @@
 
         /** Students: reserve every class day from the approved registration card, removing the days they do not want. */
         async function scheduleSection() {
-            const section = el('div', {class: 'schedule-section'});
+            const section = el('div', { class: 'schedule-section' });
             let card = null;
             try {
                 card = await Api.get('/api/schedule/card');
@@ -411,18 +403,18 @@
                 }
             }
             if (!card) {
-                section.append(el('div', {class: 'notice caution', role: 'status'},
+                section.append(el('div', { class: 'notice caution', role: 'status' },
                     'Upload your registration card to reserve all your class days at once. ',
-                    el('a', {href: '#registration'}, 'Upload it on My registration'),
+                    el('a', { href: '#registration' }, 'Upload it on My registration'),
                     '. Until then, a day you reserve below needs a reason.'));
                 return section;
             }
             if (card.status !== 'APPROVED') {
-                section.append(el('div', {class: 'notice caution', role: 'status'},
+                section.append(el('div', { class: 'notice caution', role: 'status' },
                     card.status === 'REJECTED'
                         ? 'Your registration card was not approved' + (card.reviewNote ? ': ' + card.reviewNote : '.') + ' '
                         : 'Your registration card is waiting for the super admin. ',
-                    el('a', {href: '#registration'}, 'View my card'),
+                    el('a', { href: '#registration' }, 'View my card'),
                     '. Until it is approved, a day you reserve below needs a reason.'));
                 return section;
             }
@@ -430,17 +422,17 @@
             scheduleMeetings = card.meetings;
             const resultSlot = el('div');
             const planSlot = el('div');
-            const startButton = el('button', {type: 'button', class: 'btn'}, 'Reserve all my class days');
+            const startButton = el('button', { type: 'button', class: 'btn' }, 'Reserve all my class days');
             startButton.addEventListener('click', () => busy(startButton, showPlan));
 
             // Automatic reservation: off by default. The student switches it on.
-            const autoBox = el('input', {type: 'checkbox', id: 'auto-reserve', checked: card.autoReserve === true});
+            const autoBox = el('input', { type: 'checkbox', id: 'auto-reserve', checked: card.autoReserve === true });
             const autoSlot = el('div');
             autoBox.addEventListener('change', () => {
                 const wanted = autoBox.checked;
                 autoBox.disabled = true;
                 autoSlot.replaceChildren();
-                Api.post('/api/schedule/auto', {enabled: wanted}).then(async () => {
+                Api.post('/api/schedule/auto', { enabled: wanted }).then(async () => {
                     autoSlot.replaceChildren(notice(wanted
                         ? 'Automatic reservation is on. Your class days are reserved for you.'
                         : 'Automatic reservation is off. Days already reserved stay until you cancel them, and no new ones are added.'));
@@ -448,34 +440,27 @@
                 }).catch((err) => {
                     autoBox.checked = !wanted;
                     autoSlot.replaceChildren(notice(err.message, 'error'));
-                }).finally(() => {
-                    autoBox.disabled = false;
-                });
+                }).finally(() => { autoBox.disabled = false; });
             });
             section.append(
-                el('h3', {class: 'section first'}, 'Your class days'),
-                el('p', {class: 'soft'}, 'Your class days are reserved for you automatically from your approved schedule, '
+                el('h3', { class: 'section first' }, 'Your class days'),
+                el('p', { class: 'soft' }, 'Your class days are reserved for you automatically from your approved schedule, '
                     + 'and approved right away when there is space. Cancel any day you will not come. '
                     + 'A day you cancel stays cancelled.'),
-                el('label', {
-                    class: 'check-line',
-                    for: 'auto-reserve'
-                }, autoBox, ' Reserve my class days automatically'),
+                el('label', { class: 'check-line', for: 'auto-reserve' }, autoBox, ' Reserve my class days automatically'),
                 autoSlot,
-                el('p', {class: 'soft'}, 'Turned it off, or removed a day and want it back? Choose the days yourself:'),
+                el('p', { class: 'soft' }, 'Turned it off, or removed a day and want it back? Choose the days yourself:'),
                 startButton, resultSlot, planSlot);
             return section;
 
             function planStatus(d, trimmed) {
-                const tone = {
-                    AVAILABLE: ['Space available', 'good'], ALREADY_RESERVED: ['Already reserved', 'wait'],
-                    FULL: ['Full', 'bad'], CLOSED: ['Closed', 'bad']
-                }[d.status] || [d.status, ''];
+                const tone = { AVAILABLE: ['Space available', 'good'], ALREADY_RESERVED: ['Already reserved', 'wait'],
+                    FULL: ['Full', 'bad'], CLOSED: ['Closed', 'bad'] }[d.status] || [d.status, ''];
                 return el('span', {}, badge(tone[0], tone[1]),
                     d.message ? el('br') : null,
-                    d.message ? el('span', {class: 'soft'}, d.message) : null,
+                    d.message ? el('span', { class: 'soft' }, d.message) : null,
                     trimmed ? el('br') : null,
-                    trimmed ? el('span', {class: 'soft'}, 'Reserved for the longest time allowed.') : null);
+                    trimmed ? el('span', { class: 'soft' }, 'Reserved for the longest time allowed.') : null);
             }
 
             function resultNotice(results) {
@@ -487,8 +472,8 @@
                         + '. They are approved. Show your plate at the gate during these times.'));
                 }
                 if (failed.length) {
-                    parts.push(el('div', {class: 'notice caution', role: 'status'}, 'Not reserved:',
-                        el('ul', {class: 'plan-list'}, failed.map((r) => el('li', {}, planDayLabel(r.date) + ': ' + r.message)))));
+                    parts.push(el('div', { class: 'notice caution', role: 'status' }, 'Not reserved:',
+                        el('ul', { class: 'plan-list' }, failed.map((r) => el('li', {}, planDayLabel(r.date) + ': ' + r.message)))));
                 }
                 return el('div', {}, ...parts);
             }
@@ -516,18 +501,18 @@
                         type: 'checkbox', checked: available, disabled: !available,
                         'aria-label': 'Reserve ' + planDayLabel(d.date)
                     });
-                    boxes.push({box, date: d.date});
+                    boxes.push({ box, date: d.date });
                     return [
-                        el('span', {class: 'check-cell'}, box),
-                        el('span', {class: 'nowrap'}, planDayLabel(d.date)),
-                        el('span', {class: 'nowrap'}, UI.formatTime(d.start) + ' to ' + UI.formatTime(d.end)),
+                        el('span', { class: 'check-cell' }, box),
+                        el('span', { class: 'nowrap' }, planDayLabel(d.date)),
+                        el('span', { class: 'nowrap' }, UI.formatTime(d.start) + ' to ' + UI.formatTime(d.end)),
                         d.subjects.length ? d.subjects.join(', ') : d.classes + (d.classes === 1 ? ' class' : ' classes'),
                         planStatus(d, d.trimmed)
                     ];
                 });
 
-                const reserveButton = el('button', {type: 'button', class: 'btn'});
-                const closeButton = el('button', {type: 'button', class: 'btn quiet'}, 'Close');
+                const reserveButton = el('button', { type: 'button', class: 'btn' });
+                const closeButton = el('button', { type: 'button', class: 'btn quiet' }, 'Close');
                 const refreshButton = () => {
                     const n = boxes.filter((b) => b.box.checked).length;
                     reserveButton.textContent = n === 1 ? 'Reserve 1 day' : 'Reserve ' + n + ' days';
@@ -539,7 +524,7 @@
                 reserveButton.addEventListener('click', () => busy(reserveButton, async () => {
                     const dates = boxes.filter((b) => b.box.checked).map((b) => b.date);
                     try {
-                        const results = await Api.post('/api/schedule/reserve', {dates});
+                        const results = await Api.post('/api/schedule/reserve', { dates });
                         planSlot.replaceChildren();
                         resultSlot.replaceChildren(resultNotice(results));
                         await loadList();
@@ -549,10 +534,10 @@
                     }
                 }));
 
-                planSlot.replaceChildren(el('div', {class: 'plan-box'},
-                    el('p', {class: 'soft'}, 'Untick any day you do not want to reserve.'),
+                planSlot.replaceChildren(el('div', { class: 'plan-box' },
+                    el('p', { class: 'soft' }, 'Untick any day you do not want to reserve.'),
                     table(['Reserve', 'Day', 'Parking time', 'Classes', 'Status'], rows, 'No class days.'),
-                    el('div', {class: 'actions'}, reserveButton, closeButton)));
+                    el('div', { class: 'actions' }, reserveButton, closeButton)));
             }
         }
 
@@ -565,7 +550,7 @@
             const cal = buildRangeCalendar(today, () => check(), closed);
             // A student must explain a reservation outside their class schedule (faculty and personnel never do).
             const reasonField = field('reason', 'Reason', 'textarea', {
-                required: false, attrs: {maxlength: 255, rows: 3},
+                required: false, attrs: { maxlength: 255, rows: 3 },
                 hint: 'This time is outside your class schedule. Tell the parking office why you need to park, so they can approve it.'
             });
             reasonField.hidden = true;
@@ -592,7 +577,6 @@
             };
 
             const DAY_NAMES = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-
             /** The class hours of that weekday: first class start to last class end, or null with no class. */
             function classWindow(day) {
                 const list = scheduleMeetings.filter((m) => m.day === DAY_NAMES[day.getDay()]);
@@ -602,7 +586,6 @@
                     end: list.map((m) => m.end.slice(0, 5)).sort().slice(-1)[0]
                 };
             }
-
             function needsReason() {
                 if (me.userType !== 'STUDENT') return false;
                 const f = form.elements;
@@ -662,10 +645,7 @@
                 doneBox.hidden = true;
                 const days = openDays();
                 const f = form.elements;
-                if (days.length === 0) {
-                    showErrors(form, box, 'Pick an open day on the calendar first.', {});
-                    return;
-                }
+                if (days.length === 0) { showErrors(form, box, 'Pick an open day on the calendar first.', {}); return; }
                 if (!f.arrive.value || !f.leave.value || f.leave.value <= f.arrive.value) {
                     showErrors(form, box, 'Leave must be after Arrive.', {});
                     return;
@@ -673,7 +653,7 @@
                 const reasonNeeded = needsReason();
                 if (reasonNeeded && !f.reason.value.trim()) {
                     showErrors(form, box, 'Some fields are invalid.',
-                        {reason: 'Tell the parking office why you need to park at this time.'});
+                        { reason: 'Tell the parking office why you need to park at this time.' });
                     return;
                 }
                 const button = form.querySelector('button[type="submit"]');
@@ -698,9 +678,9 @@
                     if (done.length) {
                         doneBox.textContent = waiting > 0
                             ? 'Sent ' + done.length + (done.length === 1 ? ' day' : ' days') + ' for approval: ' + done.join(', ')
-                            + '. The parking office will approve them. Once a day is approved, show your plate at the gate during its times.' + skippedNote()
+                                + '. The parking office will approve them. Once a day is approved, show your plate at the gate during its times.' + skippedNote()
                             : 'Reserved ' + done.length + (done.length === 1 ? ' day' : ' days') + ': '
-                            + done.join(', ') + '. Show your plate at the gate during these times.' + skippedNote();
+                                + done.join(', ') + '. Show your plate at the gate during these times.' + skippedNote();
                         doneBox.hidden = false;
                     }
                     if (failed.length) {
@@ -727,9 +707,9 @@
                     el('span', {}, badge(label('reservationStatus', r.status), RESERVATION_TONE[r.status]),
                         r.source === 'SCHEDULE' ? [' ', badge(label('reservationSource', r.source))] : '',
                         r.reviewNote ? el('br') : null,
-                        r.reviewNote ? el('span', {class: 'soft'}, r.reviewNote) : null,
+                        r.reviewNote ? el('span', { class: 'soft' }, r.reviewNote) : null,
                         r.reason ? el('br') : null,
-                        r.reason ? el('span', {class: 'soft'}, 'Reason: ' + r.reason) : null),
+                        r.reason ? el('span', { class: 'soft' }, 'Reason: ' + r.reason) : null),
                     r.cancellable
                         ? el('button', { type: 'button', class: 'btn small quiet', onclick: (e) => cancel(r, e.currentTarget) }, 'Cancel')
                         : (r.status === 'ACTIVE' ? el('span', { class: 'soft' }, 'Too late to cancel') : '')

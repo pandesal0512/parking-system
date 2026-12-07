@@ -68,8 +68,7 @@ for.
 
    `DEMO_SEED_DATA=true` adds sample accounts so you have something to click. Add `DEMO_TIME_CONTROL=true` too if
    you want the Demo time page.
-4. Press Run. The first start creates all the tables. On the server computer, open **http://localhost:8080** (other
-   devices use `http://<server address>:8080`) and sign in as
+4. Press Run. The first start creates all the tables. On the server computer, open **http://localhost:8080** (other devices use `http://<server address>:8080`) and sign in as
    `superadmin` with the password you chose.
 
 ### 5. Look at your data in Workbench

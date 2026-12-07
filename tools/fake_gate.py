@@ -85,8 +85,7 @@ def main():
     status, body = post(args.url, args.key, "/api/device/heartbeat", {"deviceId": args.device})
     print("Connected." if status == 200 else "Heartbeat failed: %s" % body.get("message", body))
     print("Type a plate and press Enter, and add the RFID tag after it if you want: ABC1234 04A3B2C1.")
-    print(
-        "Start with 'out ' for an exit, for example: out ABC1234. A tag alone works too: tag 04A3B2C1. Empty line quits.")
+    print("Start with 'out ' for an exit, for example: out ABC1234. A tag alone works too: tag 04A3B2C1. Empty line quits.")
     while True:
         try:
             line = input("plate> ").strip()

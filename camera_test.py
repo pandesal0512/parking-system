@@ -27,7 +27,7 @@ def fetch(base, token):
 
 
 def read_plate(reader, image):
-    results = reader.readtext(image)  # easyocr accepts the JPEG bytes directly
+    results = reader.readtext(image)           # easyocr accepts the JPEG bytes directly
     return " ".join(r[1] for r in results) or "(nothing read)"
 
 

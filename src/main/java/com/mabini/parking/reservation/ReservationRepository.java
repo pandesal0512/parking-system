@@ -34,9 +34,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
      * Reservations a vehicle may use to enter right now: it must not have ended, and it must
      * start no later than "latestStart" (now plus the early-entry grace period).
      */
-    /**
-     * Every reservation that could let its vehicle in right now (same time rule as findUsable), vehicle and owner included.
-     */
+    /** Every reservation that could let its vehicle in right now (same time rule as findUsable), vehicle and owner included. */
     @Query("select r from Reservation r join fetch r.vehicle v join fetch v.owner where r.status = :status "
             + "and r.startTime <= :latestStart and r.endTime > :now order by r.startTime")
     List<Reservation> findAllUsableNow(@Param("status") ReservationStatus status,
@@ -73,9 +71,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                                      @Param("from") LocalDateTime from,
                                      @Param("to") LocalDateTime to);
 
-    /**
-     * Did the system (or the student's "reserve my class days" button) ever book this day? Any status counts, so a removed day stays removed.
-     */
+    /** Did the system (or the student's "reserve my class days" button) ever book this day? Any status counts, so a removed day stays removed. */
     @Query("select count(r) > 0 from Reservation r where r.user.id = :userId and r.source = :source "
             + "and r.startTime >= :from and r.startTime < :to")
     boolean existsBookedFrom(@Param("userId") Long userId,

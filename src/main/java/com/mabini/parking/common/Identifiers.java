@@ -22,9 +22,7 @@ public final class Identifiers {
         return raw.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s-]", "");
     }
 
-    /**
-     * An RFID tag id is written many ways too ("04:a3:b2:c1", "04 A3 B2 C1"). Stored as uppercase hex with no separators.
-     */
+    /** An RFID tag id is written many ways too ("04:a3:b2:c1", "04 A3 B2 C1"). Stored as uppercase hex with no separators. */
     public static String normalizeTag(String raw) {
         if (raw == null) {
             return "";

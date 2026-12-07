@@ -159,3 +159,13 @@ class ServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class FakeSerial:
+    def __init__(self, replies):
+        self.replies, self.written = list(replies), []
+
+    def write(self, data):
+        self.written.append(data.decode())
+
+    def readline(self):
+        return (self.replies.pop(0) if self.replies else "").encode()

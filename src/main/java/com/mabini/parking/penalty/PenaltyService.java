@@ -93,13 +93,6 @@ public class PenaltyService {
         return new CheckResult(noShows, overstays);
     }
 
-    /**
-     * Faculty and personnel are never penalised: no warnings, no suspension, no ban. Only students are.
-     */
-    private static boolean exempt(User user) {
-        return user.getUserType() == UserType.FACULTY || user.getUserType() == UserType.PERSONNEL;
-    }
-
     /** Called by the gate when a vehicle leaves late. Safe to call twice for the same reservation. */
     @Transactional
     public void applyOverstay(Reservation reservation, LocalDateTime now) {
@@ -145,6 +138,11 @@ public class PenaltyService {
             cancelOtherActiveReservations(user, reservation.getId(), now);
         }
         record(user, reservation, PenaltyType.NO_SHOW, now, text);
+    }
+
+    /** Faculty and personnel are never penalised: no warnings, no suspension, no ban. Only students are. */
+    private static boolean exempt(User user) {
+        return user.getUserType() == UserType.FACULTY || user.getUserType() == UserType.PERSONNEL;
     }
 
     /** Frees the spaces held by the user's other active reservations (never the one being punished). */

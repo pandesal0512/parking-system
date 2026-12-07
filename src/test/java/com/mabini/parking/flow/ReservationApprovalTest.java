@@ -75,9 +75,7 @@ class ReservationApprovalTest {
         return login(username);
     }
 
-    /**
-     * Vehicles are approved by the super admin. This makes that account once and signs it in.
-     */
+    /** Vehicles are approved by the super admin. This makes that account once and signs it in. */
     private String approver() throws Exception {
         if (users.findByUsername("veh.approver").isEmpty()) {
             User a = new User();

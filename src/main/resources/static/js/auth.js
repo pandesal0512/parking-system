@@ -94,11 +94,9 @@
         const type = registerForm.elements.userType.value;
         return type === 'STUDENT' || type === 'FACULTY';
     }
-
     function showDepartment() {
         $('reg-department-field').hidden = !needsDepartment();
     }
-
     // School ID: required for students, optional for faculty, not asked from personnel.
     function showSchoolId() {
         const type = registerForm.elements.userType.value;
@@ -108,12 +106,10 @@
         registerForm.elements.schoolId.required = type === 'STUDENT';
         if (type === 'PERSONNEL') registerForm.elements.schoolId.value = '';
     }
-
     function showTypeFields() {
         showDepartment();
         showSchoolId();
     }
-
     registerForm.elements.userType.addEventListener('change', showTypeFields);
     registerForm.addEventListener('reset', () => setTimeout(showTypeFields, 0));
 

@@ -123,7 +123,7 @@
     /** Super admin: approve or reject course and department changes asked for by students and faculty. */
     Pages.departmentChanges = function (me, root) {
         root.append(el('h1', {}, 'Department changes'));
-        root.append(el('p', {class: 'soft'},
+        root.append(el('p', { class: 'soft' },
             'Students and faculty ask to change their course or department. It changes only when you approve it.'));
         const listSlot = el('div');
         root.append(listSlot);
@@ -133,18 +133,16 @@
             try {
                 const items = await Api.get('/api/admin/department-requests');
                 const rows = items.map((r) => [
-                    el('span', {}, r.fullName, el('br'), el('span', {class: 'soft'}, '@' + r.username)),
+                    el('span', {}, r.fullName, el('br'), el('span', { class: 'soft' }, '@' + r.username)),
                     r.currentDepartment ? label('department', r.currentDepartment) : 'Not set yet',
                     label('department', r.requestedDepartment),
                     UI.formatDateTime(r.createdAt),
-                    el('div', {class: 'actions'},
+                    el('div', { class: 'actions' },
                         actionButton('Approve', '', async () => {
                             try {
                                 await Api.post('/api/admin/department-requests/' + r.id + '/approve');
                                 load();
-                            } catch (err) {
-                                window.alert(err.message);
-                            }
+                            } catch (err) { window.alert(err.message); }
                         }),
                         actionButton('Reject', 'quiet', async () => {
                             const note = window.prompt('Reject the request from ' + r.fullName
@@ -152,11 +150,9 @@
                             if (note === null) return;
                             try {
                                 await Api.post('/api/admin/department-requests/' + r.id + '/reject',
-                                    {note: note.trim() || null});
+                                    { note: note.trim() || null });
                                 load();
-                            } catch (err) {
-                                window.alert(err.message);
-                            }
+                            } catch (err) { window.alert(err.message); }
                         }))
                 ]);
                 listSlot.replaceChildren(table(['Name', 'Current', 'Requested', 'Asked on', ''], rows,
@@ -165,61 +161,52 @@
                 listSlot.replaceChildren(notice(err.message, 'error'));
             }
         }
-
         load();
     };
 
     /* =====================================================================
        Registration cards (super admin)
        ===================================================================== */
-    const CARD_TONE = {APPROVED: 'good', PENDING: 'wait', REJECTED: 'bad'};
-    const SHORT_DAY = {
-        MONDAY: 'Mon',
-        TUESDAY: 'Tue',
-        WEDNESDAY: 'Wed',
-        THURSDAY: 'Thu',
-        FRIDAY: 'Fri',
-        SATURDAY: 'Sat',
-        SUNDAY: 'Sun'
-    };
+    const CARD_TONE = { APPROVED: 'good', PENDING: 'wait', REJECTED: 'bad' };
+    const SHORT_DAY = { MONDAY: 'Mon', TUESDAY: 'Tue', WEDNESDAY: 'Wed', THURSDAY: 'Thu', FRIDAY: 'Fri', SATURDAY: 'Sat', SUNDAY: 'Sun' };
 
     /** The parking window for each class day (first class start to last class end), as reservations will use it. */
     function scheduleSummary(meetings) {
         const byDay = new Map();
         (meetings || []).forEach((m) => {
-            const w = byDay.get(m.day) || {start: m.start, end: m.end, classes: 0};
+            const w = byDay.get(m.day) || { start: m.start, end: m.end, classes: 0 };
             if (m.start < w.start) w.start = m.start;
             if (m.end > w.end) w.end = m.end;
             w.classes++;
             byDay.set(m.day, w);
         });
-        if (!byDay.size) return el('span', {class: 'soft'}, 'No classes read');
+        if (!byDay.size) return el('span', { class: 'soft' }, 'No classes read');
         const order = Object.keys(SHORT_DAY);
-        return el('ul', {class: 'plan-list'}, [...byDay.entries()]
+        return el('ul', { class: 'plan-list' }, [...byDay.entries()]
             .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
-            .map(([day, w]) => el('li', {}, el('span', {class: 'nowrap'}, (SHORT_DAY[day] || day) + ' '
-                    + UI.formatClock(w.start) + ' to ' + UI.formatClock(w.end)),
+            .map(([day, w]) => el('li', {}, el('span', { class: 'nowrap' }, (SHORT_DAY[day] || day) + ' '
+                + UI.formatClock(w.start) + ' to ' + UI.formatClock(w.end)),
                 ' (' + w.classes + (w.classes === 1 ? ' class' : ' classes') + ')')));
     }
 
     /** Super admin: check each uploaded registration card against what the system read from it, then approve or reject. */
     Pages.cardReview = function (me, root) {
         root.append(el('h1', {}, 'Registration cards'));
-        root.append(el('p', {class: 'soft intro'},
+        root.append(el('p', { class: 'soft intro' },
             'Students upload their registration card (a PDF from the student portal) when they register a vehicle. '
             + 'Open the PDF and check it against what the system read from it. Only an approved card lets a student reserve their class days.'));
         const filter = field('status', 'Show', 'select', {
             required: false, value: 'PENDING',
             options: [
-                {value: 'PENDING', label: 'Waiting for approval'},
-                {value: 'APPROVED', label: 'Approved'},
-                {value: 'REJECTED', label: 'Rejected'},
-                {value: '', label: 'All cards'}
+                { value: 'PENDING', label: 'Waiting for approval' },
+                { value: 'APPROVED', label: 'Approved' },
+                { value: 'REJECTED', label: 'Rejected' },
+                { value: '', label: 'All cards' }
             ]
         });
         const select = filter.querySelector('select');
         const slot = el('div');
-        root.append(el('div', {class: 'toolbar'}, filter), slot);
+        root.append(el('div', { class: 'toolbar' }, filter), slot);
 
         async function load() {
             slot.replaceChildren(loading());
@@ -227,13 +214,13 @@
                 const query = select.value ? '?status=' + encodeURIComponent(select.value) : '';
                 const items = await Api.get('/api/admin/cards' + query);
                 const rows = items.map((c) => [
-                    el('span', {}, c.ownerName, el('br'), el('span', {class: 'soft'}, '@' + c.ownerUsername),
-                        c.ownerSchoolId ? [el('br'), el('span', {class: 'soft'}, 'School ID ' + c.ownerSchoolId)] : null),
+                    el('span', {}, c.ownerName, el('br'), el('span', { class: 'soft' }, '@' + c.ownerUsername),
+                        c.ownerSchoolId ? [el('br'), el('span', { class: 'soft' }, 'School ID ' + c.ownerSchoolId)] : null),
                     cardDetails(c),
                     scheduleSummary(c.meetings),
                     UI.formatDateTime(c.uploadedAt),
                     el('span', {}, badge(label('cardStatus', c.status), CARD_TONE[c.status]),
-                        c.reviewNote ? [el('br'), el('span', {class: 'soft'}, c.reviewNote)] : null),
+                        c.reviewNote ? [el('br'), el('span', { class: 'soft' }, c.reviewNote)] : null),
                     actionsFor(c)
                 ]);
                 slot.replaceChildren(table(['Student', 'On the card', 'Class days', 'Uploaded', 'Status', ''], rows,
@@ -246,37 +233,29 @@
         function cardDetails(c) {
             const match = c.studentNumberMatches === true ? badge('Matches School ID', 'good')
                 : c.studentNumberMatches === false ? badge('Differs from School ID', 'bad')
-                    : el('span', {class: 'soft'}, 'No School ID to compare');
+                    : el('span', { class: 'soft' }, 'No School ID to compare');
             return el('span', {},
                 c.studentName || 'Name not read', el('br'),
-                el('span', {class: 'soft'}, 'No. ' + (c.studentNumber || 'not read')), ' ', match, el('br'),
-                el('span', {class: 'soft'}, [c.course, c.yearLevel ? 'Year ' + c.yearLevel : '', c.block ? 'Block ' + c.block : '',
+                el('span', { class: 'soft' }, 'No. ' + (c.studentNumber || 'not read')), ' ', match, el('br'),
+                el('span', { class: 'soft' }, [c.course, c.yearLevel ? 'Year ' + c.yearLevel : '', c.block ? 'Block ' + c.block : '',
                     c.schoolYearTerm].filter(Boolean).join(', ')),
                 // Shown as plain text on purpose: the address comes from the uploaded file, so it is not made clickable.
-                c.portalUrl ? [el('br'), el('span', {class: 'soft mono'}, c.portalUrl)] : null);
+                c.portalUrl ? [el('br'), el('span', { class: 'soft mono' }, c.portalUrl)] : null);
         }
 
         function actionButton(text, cls, handler) {
-            const button = el('button', {type: 'button', class: 'btn small ' + cls}, text);
+            const button = el('button', { type: 'button', class: 'btn small ' + cls }, text);
             button.addEventListener('click', () => busy(button, handler));
             return button;
         }
 
         function actionsFor(c) {
             const buttons = [actionButton('View PDF', 'quiet', async () => {
-                try {
-                    await Api.download('/api/admin/cards/' + c.id + '/file', 'registration-card.pdf');
-                } catch (err) {
-                    window.alert(err.message);
-                }
+                try { await Api.download('/api/admin/cards/' + c.id + '/file', 'registration-card.pdf'); } catch (err) { window.alert(err.message); }
             })];
             if (c.status !== 'APPROVED') {
                 buttons.push(actionButton('Approve', '', async () => {
-                    try {
-                        await Api.post('/api/admin/cards/' + c.id + '/approve');
-                    } catch (err) {
-                        window.alert(err.message);
-                    }
+                    try { await Api.post('/api/admin/cards/' + c.id + '/approve'); } catch (err) { window.alert(err.message); }
                     load();
                 }));
             }
@@ -285,15 +264,11 @@
                     const note = window.prompt('Reject the card of ' + c.ownerName + '? You can give a reason they will see (optional).'
                         + (c.status === 'APPROVED' ? ' Their future class-schedule reservations will be cancelled.' : ''), '');
                     if (note === null) return;
-                    try {
-                        await Api.post('/api/admin/cards/' + c.id + '/reject', {note: note.trim() || null});
-                    } catch (err) {
-                        window.alert(err.message);
-                    }
+                    try { await Api.post('/api/admin/cards/' + c.id + '/reject', { note: note.trim() || null }); } catch (err) { window.alert(err.message); }
                     load();
                 }));
             }
-            return el('div', {class: 'actions'}, buttons);
+            return el('div', { class: 'actions' }, buttons);
         }
 
         select.addEventListener('change', load);
@@ -323,7 +298,7 @@
                     el('span', {}, s.user.fullName, el('br'), el('span', { class: 'soft' }, '@' + s.user.username)),
                     el('span', {}, label('userType', s.user.userType),
                         s.user.department ? el('br') : null,
-                        s.user.department ? el('span', {class: 'soft'}, label('department', s.user.department)) : null),
+                        s.user.department ? el('span', { class: 'soft' }, label('department', s.user.department)) : null),
                     s.plate
                         ? el('span', {}, s.plate, el('br'), el('span', { class: 'soft' }, label('vehicleStatus', s.vehicleStatus)))
                         : el('span', { class: 'soft' }, 'No vehicle'),

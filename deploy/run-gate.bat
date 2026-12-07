@@ -14,17 +14,14 @@ REM Must be the same as DEVICE_API_KEY on the server computer.
 set "DEVICE_API_KEY=GateKey2026Mabini"
 REM How this computer runs Python 3.12: "py -3.12", or the full path to python.exe.
 set "PYTHON=py -3.12"
-REM Cameras. One camera only (the gate computer's own camera): --in-cam 0 --out-cam -1
-REM A phone as the exit camera: --in-cam 0 --out-cam http://PHONE_ADDRESS:8080/video
-set "CAMERAS=--in-cam 0 --out-cam -1"
-REM The ESP32 board's COM port (Device Manager > Ports). Leave empty if there is no board.
-set "ESP32_PORT="
+REM The camera: 0 = the laptop camera, or a phone's stream address like http://PHONE_ADDRESS:8080/video
+set "CAMERA=0"
+REM Starting mode: CAMERA or RFID. Switch any time in the window with the M key.
+set "MODE=CAMERA"
 REM ----------------------------------------------------------------
 
 set "PARKING_BACKEND=%SERVER%"
-set "BOARD="
-if not "%ESP32_PORT%"=="" set "BOARD=--esp32 %ESP32_PORT%"
 
 cd /d "%~dp0"
-%PYTHON% "%~dp0..\tools\plate_gate.py" %CAMERAS% %BOARD%
+%PYTHON% "%~dp0..\tools\gate_desk.py" --backend "%SERVER%" --camera %CAMERA% --mode %MODE% --direction IN
 pause

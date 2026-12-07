@@ -52,9 +52,7 @@ public class Vehicle {
     @Column(length = 30)
     private String color;
 
-    /**
-     * The RFID tag on this vehicle: uppercase hex, no separators. Assigned by the super admin. Null until then.
-     */
+    /** The RFID tag on this vehicle: uppercase hex, no separators. Assigned by the super admin. Null until then. */
     @Column(length = 40)
     private String rfidTag;
 

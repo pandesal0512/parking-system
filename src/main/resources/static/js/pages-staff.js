@@ -20,7 +20,7 @@
         return el('span', {},
             r.source === 'SCHEDULE' ? badge(label('reservationSource', r.source), 'good') : null,
             r.source === 'SCHEDULE' && r.reason ? el('br') : null,
-            r.reason ? el('span', {class: 'soft'}, 'Reason: ' + r.reason) : null);
+            r.reason ? el('span', { class: 'soft' }, 'Reason: ' + r.reason) : null);
     }
 
     function ownerCell(name, username) {
@@ -100,16 +100,13 @@
             });
 
             const pendingReservationsLine = d.pendingReservations > 0
-                ? el('span', {class: 'drill-head'}, String(d.pendingReservations), ' ',
-                    el('a', {href: '#manage-reservations', class: 'btn small quiet'}, 'Review them'))
+                ? el('span', { class: 'drill-head' }, String(d.pendingReservations), ' ',
+                    el('a', { href: '#manage-reservations', class: 'btn small quiet' }, 'Review them'))
                 : '0';
             // Vehicles are approved by the super admin, so only the super admin gets the link.
             const pendingLine = d.pendingVehicles > 0
-                ? el('span', {class: 'drill-head'}, String(d.pendingVehicles),
-                    me.role === 'SUPER_ADMIN' ? [' ', el('a', {
-                        href: '#approvals',
-                        class: 'btn small quiet'
-                    }, 'Review them')] : '')
+                ? el('span', { class: 'drill-head' }, String(d.pendingVehicles),
+                    me.role === 'SUPER_ADMIN' ? [' ', el('a', { href: '#approvals', class: 'btn small quiet' }, 'Review them')] : '')
                 : '0';
 
             body.replaceChildren(
@@ -443,9 +440,9 @@
         const statusField = field('status', 'Status', 'select', {
             required: false, value: 'PENDING',
             options: [
-                {value: 'PENDING', label: 'Waiting for approval'},
+                { value: 'PENDING', label: 'Waiting for approval' },
                 { value: 'ACTIVE', label: 'Approved' },
-                {value: 'REJECTED', label: 'Rejected'},
+                { value: 'REJECTED', label: 'Rejected' },
                 { value: 'EXPIRED', label: 'Expired' },
                 { value: 'COMPLETED', label: 'Completed' },
                 { value: 'CANCELLED', label: 'Cancelled' },
@@ -477,23 +474,11 @@
                     reservationDetails(r),
                     badge(label('reservationStatus', r.status), RESERVATION_TONE[r.status]),
                     r.status === 'PENDING'
-                        ? el('div', {class: 'actions'},
-                            el('button', {
-                                type: 'button',
-                                class: 'btn small',
-                                onclick: (e) => decide(r, 'approve', e.currentTarget)
-                            }, 'Approve'),
-                            el('button', {
-                                type: 'button',
-                                class: 'btn small quiet',
-                                onclick: (e) => decide(r, 'reject', e.currentTarget)
-                            }, 'Reject'))
+                        ? el('div', { class: 'actions' },
+                            el('button', { type: 'button', class: 'btn small', onclick: (e) => decide(r, 'approve', e.currentTarget) }, 'Approve'),
+                            el('button', { type: 'button', class: 'btn small quiet', onclick: (e) => decide(r, 'reject', e.currentTarget) }, 'Reject'))
                         : r.status === 'ACTIVE'
-                            ? el('button', {
-                                type: 'button',
-                                class: 'btn small quiet',
-                                onclick: (e) => cancel(r, e.currentTarget)
-                            }, 'Cancel')
+                            ? el('button', { type: 'button', class: 'btn small quiet', onclick: (e) => cancel(r, e.currentTarget) }, 'Cancel')
                             : ''
                 ]);
                 slot.replaceChildren(table(['When', 'Owner', 'Plate', 'Type', 'Details', 'Status', ''], rows,
@@ -510,7 +495,7 @@
                 const note = window.prompt('Reject the reservation of ' + reservation.ownerName + ' (' + reservation.identifier
                     + ')? You can give a reason that they will see (optional).', '');
                 if (note === null) return;
-                body = {note: note.trim() || null};
+                body = { note: note.trim() || null };
             }
             await busy(button, async () => {
                 try {
@@ -635,35 +620,27 @@
        ===================================================================== */
     Pages.closedDays = function (me, root) {
         root.append(el('h1', {}, 'Closed days'));
-        root.append(el('p', {class: 'soft intro'},
+        root.append(el('p', { class: 'soft intro' },
             'Days when parking cannot be reserved. Philippine holidays are already closed (crossed out). '
             + 'Tap a day, or the first and last day of a run, then close it for something unplanned like a flood or a local holiday. '
             + 'Tap a crossed-out day to open it again.'));
 
         const box = errorBox();
-        const done = el('div', {class: 'notice', role: 'status', hidden: true});
+        const done = el('div', { class: 'notice', role: 'status', hidden: true });
         const calSlot = el('div', {}, loading());
-        const summary = el('p', {class: 'soft', role: 'status'});
-        const cancelBox = el('input', {
-            type: 'checkbox',
-            id: 'cancel-existing',
-            name: 'cancel-existing',
-            checked: true
-        });
-        const form = el('form', {novalidate: true, class: 'closed-form'},
+        const summary = el('p', { class: 'soft', role: 'status' });
+        const cancelBox = el('input', { type: 'checkbox', id: 'cancel-existing', name: 'cancel-existing', checked: true });
+        const form = el('form', { novalidate: true, class: 'closed-form' },
             box, done, calSlot,
             summary,
-            field('name', 'Reason', 'text', {
-                required: false,
-                attrs: {maxlength: 100, placeholder: 'Flood, class suspension...'}
-            }),
-            el('label', {class: 'check-row', for: 'cancel-existing'}, cancelBox,
+            field('name', 'Reason', 'text', { required: false, attrs: { maxlength: 100, placeholder: 'Flood, class suspension...' } }),
+            el('label', { class: 'check-row', for: 'cancel-existing' }, cancelBox,
                 ' Also cancel reservations already made for the closed days (their owners see the reason, and nobody is penalised)'),
-            el('div', {class: 'actions'},
-                el('button', {type: 'submit', class: 'btn', id: 'close-days'}, 'Close days'),
-                el('button', {type: 'button', class: 'btn quiet', id: 'reopen-days'}, 'Open days again')));
+            el('div', { class: 'actions' },
+                el('button', { type: 'submit', class: 'btn', id: 'close-days' }, 'Close days'),
+                el('button', { type: 'button', class: 'btn quiet', id: 'reopen-days' }, 'Open days again')));
         const slot = el('div', {}, loading());
-        root.append(form, el('h2', {class: 'section'}, 'Upcoming closed days'), slot);
+        root.append(form, el('h2', { class: 'section' }, 'Upcoming closed days'), slot);
 
         let closed = new Map();
         let cal = null;
@@ -679,7 +656,7 @@
         }
 
         function refreshControls() {
-            const {toClose, toOpen} = selection();
+            const { toClose, toOpen } = selection();
             closeButton.disabled = toClose.length === 0;
             reopenButton.disabled = toOpen.length === 0;
             closeButton.textContent = toClose.length > 1 ? 'Close ' + toClose.length + ' days' : 'Close day';
@@ -687,7 +664,7 @@
             const total = toClose.length + toOpen.length;
             summary.textContent = total === 0 ? 'No day selected.'
                 : (toClose.length ? toClose.length + ' to close' : '') + (toClose.length && toOpen.length ? ', ' : '')
-                + (toOpen.length ? toOpen.length + ' to open again' : '') + '.';
+                  + (toOpen.length ? toOpen.length + ' to open again' : '') + '.';
         }
 
         function drawCalendar() {
@@ -719,18 +696,15 @@
             clearErrors(form, box);
             done.hidden = true;
             const name = form.elements.name.value.trim();
-            const {toClose} = selection();
+            const { toClose } = selection();
             if (toClose.length === 0) return;
-            if (!name) {
-                showErrors(form, box, 'Give a reason, for example "Flood".', {name: 'Required.'});
-                return;
-            }
+            if (!name) { showErrors(form, box, 'Give a reason, for example "Flood".', { name: 'Required.' }); return; }
             await busy(closeButton, async () => {
                 let cancelled = 0;
                 try {
                     for (const day of toClose) {
                         const added = await Api.post('/api/manager/holidays',
-                            {date: Pages.isoDay(day), name, cancelReservations: cancelBox.checked});
+                            { date: Pages.isoDay(day), name, cancelReservations: cancelBox.checked });
                         cancelled += added.cancelledReservations;
                     }
                     done.textContent = (toClose.length === 1 ? Pages.dayShort(toClose[0]) + ' is closed.' : toClose.length + ' days are closed.')
@@ -745,7 +719,7 @@
         });
 
         reopenButton.addEventListener('click', async () => {
-            const {toOpen} = selection();
+            const { toOpen } = selection();
             if (toOpen.length === 0) return;
             clearErrors(form, box);
             done.hidden = true;

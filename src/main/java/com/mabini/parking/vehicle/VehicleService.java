@@ -189,9 +189,7 @@ public class VehicleService {
         return VehicleResponse.from(vehicle);
     }
 
-    /**
-     * The super admin puts an RFID tag on a vehicle (or removes it with an empty value). One tag belongs to one vehicle.
-     */
+    /** The super admin puts an RFID tag on a vehicle (or removes it with an empty value). One tag belongs to one vehicle. */
     @Transactional
     public VehicleResponse setRfidTag(Long vehicleId, String rawTag) {
         Vehicle vehicle = find(vehicleId);
