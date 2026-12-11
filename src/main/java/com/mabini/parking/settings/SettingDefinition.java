@@ -14,7 +14,7 @@ public record SettingDefinition(String key, String group, Kind kind, int min, in
     }
 
     /** The cleaned value ("true"/"false" or a whole number), or null when it is not allowed. */
-    String clean(String raw) {
+    public String clean(String raw) {
         if (raw == null) {
             return null;
         }

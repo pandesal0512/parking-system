@@ -70,13 +70,21 @@ def normalize_tag(text):
     return None
 
 
-def build_gate_payload(device_id, direction, plate, tag):
-    """The body for POST /api/device/gate. The plate and the tag are left out when they were not read."""
-    payload = {"deviceId": device_id, "direction": direction}
+def build_gate_payload(device_id, direction, plate, tag, photo=None):
+    """
+    The body for POST /api/device/gate. The plate, the tag and the photo are left out when there are none.
+    direction None = the backend decides IN or OUT (used for an RFID card: inside means out, outside means in).
+    photo is a JPEG as base64 text.
+    """
+    payload = {"deviceId": device_id}
+    if direction:
+        payload["direction"] = direction
     if plate:
         payload["identifier"] = plate
     if tag:
         payload["rfidTag"] = tag
+    if photo:
+        payload["photo"] = photo
     return payload
 
 
@@ -128,3 +136,24 @@ class EspLink:
                 self.port.write((line + "\n").encode("ascii", "ignore"))
                 if pause:
                     time.sleep(pause)
+
+
+class DisplayLink:
+    """Sends the gate's screen to the ESP32 display, one line per change, over USB (see esp32/gate_display)."""
+
+    def __init__(self, port, baud=115200):
+        import serial  # only needed when a display is used
+        self.ser = serial.Serial(port, baud, timeout=1)
+        time.sleep(2)  # the board resets when its USB port is opened
+
+    @staticmethod
+    def format_line(mode, direction, hint, result, ok):
+        def clean(text):
+            return str(text).replace("|", "/").replace("\r", " ").replace("\n", " ")[:60]
+        return f"{clean(mode)}|{clean(direction)}|{clean(hint)}|{clean(result)}|{1 if ok else 0}\n"
+
+    def show(self, mode, direction, hint, result="", ok=True):
+        self.ser.write(self.format_line(mode, direction, hint, result, ok).encode("utf-8"))
+
+    def close(self):
+        self.ser.close()

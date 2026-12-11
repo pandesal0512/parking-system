@@ -59,6 +59,71 @@
         close.focus();
     }
 
+    let viewer = null;   // the signed-in person, set by the pages that list visits (only the super admin may delete photos)
+
+    /* Gate photos: the picture the gate camera took at the entry, the exit or the refusal. Staff only, loaded on click. */
+    function photoCell(photos) {
+        const shown = photos.filter(([, name]) => name);
+        if (!shown.length) return el('span', { class: 'soft' }, 'None');
+        return el('div', { class: 'actions' }, shown.map(([title, name]) =>
+            el('button', { type: 'button', class: 'btn small quiet', onclick: () => openPhoto(title, name) }, title)));
+    }
+
+    async function openPhoto(title, name, onDeleted) {
+        const close = el('button', { type: 'button', class: 'btn' }, 'Close');
+        const slot = el('div', {}, loading());
+        const frame = el('div', { class: 'photo-frame' }, slot);
+        const box = el('dialog', { class: 'notes-dialog', 'aria-label': title },
+            el('h2', {}, title), frame, el('div', { class: 'notes-actions' }, close));
+        let url = null;
+        const release = () => { if (url) URL.revokeObjectURL(url); };
+        const done = () => { box.close(); box.remove(); release(); };
+        close.addEventListener('click', done);
+        box.addEventListener('click', (e) => { if (e.target === box) done(); });
+        box.addEventListener('cancel', () => { box.remove(); release(); });
+        document.body.append(box);
+        box.showModal();
+        try {
+            url = await Api.imageUrl('/api/manager/gate-photo/' + encodeURIComponent(name));
+            slot.replaceChildren(el('img', { src: url, alt: title, style: 'max-width:100%;height:auto;display:block' }));
+            slot.replaceChildren(el('img', { src: url, alt: title }));
+            if (viewer && viewer.role === 'SUPER_ADMIN') {
+                const trash = el('button', { type: 'button', class: 'photo-trash', title: 'Delete this photo', 'aria-label': 'Delete this photo' }, trashIcon());
+                trash.addEventListener('click', async () => {
+                    if (!window.confirm('Delete this photo? The visit record stays, but the picture is gone for good.')) return;
+                    try {
+                        await Api.del('/api/admin/gate-photo/' + encodeURIComponent(name));
+                        done();
+                        if (onDeleted) onDeleted();
+                    } catch (err) {
+                        slot.replaceChildren(notice(err.message, 'error'));
+                        trash.remove();
+                    }
+                });
+                frame.append(trash);
+            }
+        } catch (err) {
+            slot.replaceChildren(notice(err.message, 'error'));
+        }
+    }
+
+    function trashIcon() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6m4-6v6');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', 'currentColor');
+        path.setAttribute('stroke-width', '2');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        svg.append(path);
+        return svg;
+    }
+
     function logRows(items) {
         return items.map((l) => [
             UI.when(l.entryTime),
@@ -66,24 +131,27 @@
             l.identifier || el('span', { class: 'soft' }, 'No plate'),
             el('span', {}, l.name || '', l.visitor ? [' ', badge('Visitor')] : ''),
             label('vehicleType', l.vehicleType),
-            noteCell(l)
+            noteCell(l),
+            photoCell([['Entry photo', l.entryPhoto], ['Exit photo', l.exitPhoto]])
         ]);
     }
-    const LOG_HEADERS = ['Entered', 'Left', 'Plate', 'Name', 'Type', 'Note'];
+    const LOG_HEADERS = ['Entered', 'Left', 'Plate', 'Name', 'Type', 'Note', 'Photos'];
 
     function deniedRows(items) {
         return items.map((d) => [
             UI.when(d.attemptedAt),
             d.identifier || el('span', { class: 'soft' }, 'No plate'),
-            label('deny', d.reason)
+            label('deny', d.reason),
+            photoCell([['Photo', d.photo]])
         ]);
     }
-    const DENIED_HEADERS = ['When', 'Plate', 'Reason'];
+    const DENIED_HEADERS = ['When', 'Plate', 'Reason', 'Photo'];
 
     /* =====================================================================
        Dashboard (refreshes by itself every 10 seconds)
        ===================================================================== */
     Pages.dashboard = function (me, root) {
+        viewer = me;
         root.append(el('h1', {}, 'Dashboard'));
         const body = el('div', {}, loading());
         root.append(body);
@@ -528,6 +596,7 @@
        Activity (longer lists than the dashboard)
        ===================================================================== */
     Pages.activity = function (me, root) {
+        viewer = me;
         root.append(el('h1', {}, 'Activity'));
         const logSlot = el('div', {}, loading());
         const deniedSlot = el('div', {}, loading());

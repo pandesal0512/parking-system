@@ -129,4 +129,4 @@ The `UserWarning` about `torch.quantize_per_tensor` is harmless. It is a depreca
 
 ## The boards
 
-`tools/plate_gate.py` listens on port 8090 for the ESP32-S3 camera boards (`--port` changes it). It needs no camera. The boards, the sketch and the wiring are in `docs/ESP32_SETUP.md`, and the API is in `docs/HARDWARE.md`.
+The gate desk (`tools/gate_desk.py`) is the normal gate and uses the same libraries (OpenCV and EasyOCR). `tools/plate_gate.py` listens on port 8090 only for the optional ESP32-S3 camera boards (`--port` changes it). The boards, the sketch and the wiring are in `docs/ESP32_SETUP.md`, and the API is in `docs/HARDWARE.md`.

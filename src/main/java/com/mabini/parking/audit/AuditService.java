@@ -25,6 +25,16 @@ public class AuditService {
         this.clock = clock;
     }
 
+    /** A sign-in event. Nobody is signed in yet, so the person is named here. The username is cut to fit and never holds a password. */
+    public void recordSignIn(Long actorId, String username, String action, String details) {
+        String name = username == null || username.isBlank() ? "(blank)" : username.trim();
+        if (name.length() > 30) {
+            name = name.substring(0, 30);
+        }
+        entries.save(new AuditEntry(LocalDateTime.now(clock), actorId, name, action, "ACCOUNT",
+                actorId == null ? null : String.valueOf(actorId), details));
+    }
+
     /** action: for example VEHICLE_APPROVED. targetType: for example VEHICLE. targetId: the id, or null. */
     public void record(String action, String targetType, Object targetId, String details) {
         Long actorId = null;

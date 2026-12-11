@@ -1,12 +1,17 @@
 package com.mabini.parking.log;
 
 import com.mabini.parking.auth.AuthUser;
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.common.Roles;
+import com.mabini.parking.common.exception.ApiException;
+import com.mabini.parking.gate.SnapshotService;
 import com.mabini.parking.log.dto.DeniedResponse;
 import com.mabini.parking.log.dto.LogResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,9 +30,13 @@ import java.util.List;
 public class LogController {
 
     private final LogService logService;
+    private final SnapshotService snapshots;
+    private final AuditService audit;
 
-    public LogController(LogService logService) {
+    public LogController(LogService logService, SnapshotService snapshots, AuditService audit) {
         this.logService = logService;
+        this.snapshots = snapshots;
+        this.audit = audit;
     }
 
     /** The user's own log book. */
@@ -56,6 +65,28 @@ public class LogController {
                 .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
                 .body(file);
+    }
+
+    /** A gate camera photo (staff only). Looking at one is written to the audit trail. */
+    @GetMapping("/manager/gate-photo/{name}")
+    @PreAuthorize(Roles.STAFF)
+    public ResponseEntity<byte[]> gatePhoto(@PathVariable String name) {
+        byte[] bytes = snapshots.read(name)
+                .orElseThrow(() -> ApiException.notFound("PHOTO_NOT_FOUND", "That photo is not available."));
+        audit.record("GATE_PHOTO_VIEWED", "PHOTO", null, name);
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+                .body(bytes);
+    }
+
+    /** Deletes one gate photo (super admin only). The visit record stays. The deletion is written to the audit trail. */
+    @DeleteMapping("/admin/gate-photo/{name}")
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    public ResponseEntity<Void> deleteGatePhoto(@PathVariable String name) {
+        logService.deleteGatePhoto(name);
+        audit.record("GATE_PHOTO_DELETED", "PHOTO", null, name);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/manager/denied")

@@ -1,62 +1,75 @@
 # Connecting the gate hardware (for the hardware team)
 
-The backend already has a door for the hardware. The hardware only has to do three things: **read the plate and the
-RFID tag, send them to the backend, open the barrier if the answer is "allowed"**. All the rules (registered,
-approved, reservation, penalties, capacity) stay in the backend, so the hardware never decides anything.
+The gate uses **two USB cameras (one for the IN lane, one for the OUT lane) and one USB RFID reader**, all plugged into
+the gate laptop. The cameras read the plates. If a plate cannot be read, the gate manager switches that lane to the RFID
+card. All the rules (registered, approved, reservation, penalties, capacity) stay in the backend, so the hardware never
+decides anything.
 
 ```
-                  RFID tag tapped
-                        │
-ESP32-S3 camera board ──┤  picture of the plate + tag number
-(one per lane: IN, OUT) │        │ Wi-Fi
-                        │        ▼
-                        │  gate laptop: tools/plate_gate.py (reads the plate from the picture, OCR)
-                        │        │ POST /api/device/gate  {plate, rfidTag, direction}
-                        │        ▼
-                        │  backend: plate AND tag must be the same approved vehicle with a reservation
-                        │        │ answer {allowed, message}
-                        ▼        ▼
-          barrier servo (IN board), green/red LED, buzzer
+   IN camera        OUT camera        USB RFID reader (types the card number + Enter)
+        │ plate          │ plate                 │
+        ▼                ▼                       ▼
+   tools/gate_desk.py (one window, IN | OUT side by side; 1/2 = pick lane, M = switch the lane's mode)
+        │ plate read: the lane decides IN or OUT         │ card tap: no direction, the server decides
+        │ POST /api/device/gate  {plate or rfidTag, direction (plates only), photo}
+        ▼
+   backend: finds the vehicle, then the usual rules, saves the photo with the visit
+        │ answer {allowed, message}
+        ▼
+   the window shows OPEN (green) or KEEP CLOSED (red) on that lane
 ```
 
 The manual **Gate** page in the web app stays as the fallback. It uses exactly the same rules.
+
+**Cameras.** Plug each camera into its **own USB port on the laptop** (not through a hub, cables 5 m or shorter). Run
+`py -3.12 tools\gate_desk.py --list-cameras` to see the camera numbers (0 is usually the laptop's own camera), then put the
+numbers in `CAMERA_IN` and `CAMERA_OUT` in `deploy\run-gate.bat`. Each camera runs at 640x480, which is enough for a plate close up.
+
+**Photos.** Every send carries a photo so that Gate activity has a picture for each entry, exit and refusal. A plate read
+saves that lane's picture. A card tap saves both cameras side by side (the server decides in or out, so the picture shows
+both gates). Photos are only visible to the parking manager and the super admin (Gate activity > Photos), and are deleted
+with the visit by the retention cleanup.
+
+**Card in and out.** A card does not need a direction: a card that is outside enters, a card that is inside leaves. The same
+card tapped again within the cooldown (default 15 minutes, Admin settings > Gate > RFID card cooldown, 1 to 60) is ignored
+with "Already scanned" and is not written to the refused list. This stops a double tap from signing the car in and straight
+out again. The plate cooldown is separate (the same plate is not re-sent within 20 seconds).
 
 ## 1. What each part does
 
 | Part | Job |
 |---|---|
-| **ESP32-S3 camera board** (one per lane) | Reads the RFID tag, takes a picture of the plate, sends both to the gate laptop over Wi-Fi, then shows the answer: green or red LED, beep, and (IN board only) lifts the barrier. Decides nothing. |
-| **RFID reader (RC522 / MFRC522)** on each board | Reads the tag the driver taps. Each vehicle carries one tag. |
-| **Gate laptop** running `tools/plate_gate.py` | Reads the plate from the picture (Python OCR, EasyOCR), asks the backend, sends the answer to the board. No camera or USB cable is connected to the laptop. |
-| **Backend** | Makes the decision, writes the log, shows the board as Online on the Gate page. |
-| **Vehicle sensor** (optional, IR obstacle or ultrasonic) | Tells the board a vehicle is at the gate even if the tag is not tapped. Without a tag, a refusal is expected while both are required. |
+| **IN camera and OUT camera** (USB) | Show the plates of the two lanes to the gate desk program. |
+| **USB RFID reader** | Works like a keyboard. When a card is tapped it beeps and types the card number, then Enter. |
+| **Gate desk** (`tools/gate_desk.py`, started by `deploy\run-gate.bat`) | A lane in CAMERA mode reads the plate (EasyOCR) and sends it with the lane's direction. A lane in RFID mode accepts the card number typed by the reader and sends it as the tag with no direction. Keys: **1 / 2** pick the lane, **M** switches the picked lane CAMERA/RFID, **Q** quits. The window must be in front for the reader's typing and the keys to work. |
+| **Backend** | Makes the decision, writes the log, shows the device as Online on the Gate page. |
 
-OCR is not done on the ESP32. The laptop does it. The backend does not care how the plate text was obtained, it just
-needs the text and the tag number. Spaces, dashes and lower case in the plate are cleaned by the backend, so `abc-1234`
-is fine. A tag is hex text such as `04A3B2C1`, and `04:a3:b2:c1` is cleaned to the same.
+The backend does not care how the plate text was obtained, it just needs the text or the tag number. Spaces, dashes and
+lower case in the plate are cleaned by the backend, so `abc-1234` is fine. A tag is letters and numbers such as
+`04A3B2C1` or `0013131391`, and `04:a3:b2:c1` is cleaned to the same.
 
-## 2. The rule: plate and tag together
+## 2. The rule: the plate first, the card as the backup
 
-By default **an entry needs both** the plate and the RFID tag, and they must belong to the **same** registered vehicle.
-This stops a borrowed tag on another vehicle and a copied plate without the tag.
+The camera is the normal way in. If the plate cannot be read, the gate manager presses **M** and the driver taps the
+card. One of the two is enough. Both are never required.
 
 | Situation | Entry (`IN`) | Exit (`OUT`) |
 |---|---|---|
-| Plate and tag read, same vehicle | normal checks (approved, active owner, not suspended, not inside, reservation) | allowed |
-| Only the plate, or only the tag | refused: `INCOMPLETE_ID` | allowed (the vehicle is found by the one that was read) |
-| Tag not registered to any vehicle | refused: `UNKNOWN_TAG` | allowed |
-| Plate and tag belong to different vehicles, or one is not registered | refused: `TAG_MISMATCH` | allowed |
+| Plate read (camera mode) | the vehicle is found by its plate, then the normal checks (approved, active owner, not suspended, not inside, reservation) | allowed |
+| Card tapped (RFID mode) | the vehicle is found by its card, then the same checks | allowed |
+| Plate not registered | refused: `UNREGISTERED` | allowed |
+| Card not registered to any vehicle | refused: `UNKNOWN_TAG` | allowed |
+| Both are sent (not by the gate desk) and belong to different vehicles | refused: `TAG_MISMATCH` | allowed |
 
-The setting `app.gate.require-both` (default `true`) in `application.properties` decides this. With `false`, either
-the plate or the tag is enough for an entry; if both are sent they still must agree. **Exits are always lenient**: a
-vehicle is never trapped inside.
+**Exits are always lenient**: a vehicle is never trapped inside.
 
-### Assigning a tag to a vehicle
+### Assigning a card to a vehicle
 
-Only the **super admin** assigns tags. In the web app, open the **People** page, open the person, go to the **Vehicle** tab, and type the
-tag number in the RFID tag field, then press **Save tag**. (The vehicle can be approved before or after.) To get the number: tap the tag on any gate board with the Serial Monitor open
-(115200 baud). It prints `TAG 04A3B2C1`. Copy that text. A tag can belong to only one vehicle. A vehicle without a tag
-cannot enter while both are required.
+Only the **super admin** assigns cards. In the web app, open the **People** page, open the person, go to the **Vehicle**
+tab, click the RFID tag field and **tap the card on the reader**: the number types itself into the field. Press
+**Save tag**. (The vehicle can be approved before or after.) The saved number must be exactly what the reader types, which
+may be different from the numbers printed on the card. A card can belong to only one vehicle. A vehicle without a card
+can still enter by its plate.
 
 ## 3. Set up (once)
 
@@ -65,17 +78,14 @@ cannot enter while both are required.
    - IntelliJ: Run > Edit Configurations > Environment variables: `DEVICE_API_KEY=your-long-random-key`
    - Or in `application-local.properties`: `app.device.api-key=your-long-random-key`
    Without a key the hardware endpoints are **off** (they answer 403).
-2. **Same network.** The server computer running the backend, the gate laptop and the boards must be on the same Wi-Fi
-   (a phone hotspot works). Find the gate laptop's address: Windows `ipconfig` (IPv4 Address, for example `192.168.1.20`).
-   The boards send their pictures to `http://<gate laptop address>:8090`, **not** `localhost` (on the board, localhost
-   is the board itself).
-3. **Firewall.** Windows asks to allow Python (and Java on the server computer) on private networks the first time.
-   Allow it. If a board cannot connect, this is the first thing to check. Test from a phone's browser:
-   `http://192.168.1.20:8090/health` should show `{"ok": true}`.
+2. **Same network.** The server computer running the backend and the gate laptop must be on the same Wi-Fi
+   (a phone hotspot works). Find the server's address with Windows `ipconfig` (IPv4 Address, for example
+   `192.168.0.151`). This is the `SERVER` value in `deploy\run-gate.bat`, **not** `localhost`.
+3. **Firewall.** Windows asks to allow Java on the server computer on private networks the first time. Allow it.
 4. **Test without hardware** using the scripts in this project:
    - The backend alone: `python tools/fake_gate.py --url http://localhost:8080 --key your-long-random-key`
      then type `ABC1234 04A3B2C1` (a plate and a tag). It prints `OPEN THE BARRIER` or `KEEP IT CLOSED` with the reason.
-   - The plate reader with a photo: `python tools/plate_gate.py --test-image car.jpg --rfid 04A3B2C1 --direction IN`
+   - The whole gate desk: start `deploy\run-gate.bat` on the gate laptop (it sets `DEVICE_API_KEY` and runs `tools\gate_desk.py`).
    The dashboard shows the device as **Online** under "Gate hardware".
 
 ## 4. The API
@@ -86,13 +96,14 @@ The key opens **only** `/api/device/**`, nothing else in the system.
 ### POST /api/device/gate : a vehicle is at the gate
 
 ```json
-{ "deviceId": "gate-entry", "identifier": "ABC 1234", "rfidTag": "04A3B2C1", "direction": "IN" }
+{ "deviceId": "gate-entry", "identifier": "ABC 1234", "rfidTag": "04A3B2C1", "direction": "IN", "photo": "<JPEG as base64>" }
 ```
 
 - `deviceId`: any name, letters/numbers/dot/underscore/dash, up to 40. Shown on the dashboard.
 - `identifier`: the plate. Optional.
 - `rfidTag`: the tag number in hex. Optional. At least one of `identifier` and `rfidTag` is required.
-- `direction`: `IN` for the entrance device, `OUT` for the exit device. Fixed by where it is mounted.
+- `direction`: `IN` for the entrance device, `OUT` for the exit device. Optional: when it is left out (a card tap) the server decides, using the vehicle's last visit, and applies the RFID cooldown (reason `COOLDOWN`).
+- `photo`: optional JPEG as base64, up to about 400 KB. Anything that is not a JPEG is ignored (the gate still answers).
 
 Answer (HTTP 200 whether allowed or refused):
 
@@ -102,7 +113,7 @@ Answer (HTTP 200 whether allowed or refused):
 ```
 
 - **`allowed: true` : open the barrier. `allowed: false` : keep it closed.** Show `message` on the screen.
-- `reason` when refused: `INCOMPLETE_ID`, `UNKNOWN_TAG`, `TAG_MISMATCH`, `UNREGISTERED`, `VEHICLE_NOT_APPROVED`,
+- `reason` when refused: `UNKNOWN_TAG`, `TAG_MISMATCH`, `UNREGISTERED`, `VEHICLE_NOT_APPROVED`,
   `ACCOUNT_DISABLED`, `ACCOUNT_SUSPENDED`, `ALREADY_INSIDE`, `NO_RESERVATION`, `LOT_FULL`.
 - **Exits are always allowed** (`direction: OUT`): a vehicle is never trapped inside. `reason` may be
   `OVERSTAY` (it stayed late, the penalty is applied) or `NO_ENTRY_RECORD` (the vehicle was never recorded
@@ -128,7 +139,9 @@ also counts.
 | 403 | `DEVICE_API_DISABLED` | The server has no `DEVICE_API_KEY` |
 | 400 | `VALIDATION_FAILED` / `INVALID_IDENTIFIER` | Empty or malformed plate, tag or deviceId, or neither plate nor tag sent |
 
-## 5. The gate laptop's reader service
+## 5. Optional: the reader service for ESP32 boards
+
+*Not used by the gate desk.* This is only for the alternative setup with ESP32-S3 camera boards (see `docs/ESP32_SETUP.md`).
 
 `tools/plate_gate.py` listens on port 8090 (`--port` changes it). The boards call it. It is the only thing that talks to
 the backend with the device key, so the key is **not** stored in the boards.
@@ -140,8 +153,7 @@ the backend with the device key, so the key is **not** stored in the boards.
 | `GET /health` | nothing | `{"ok": true}` |
 
 The reader answers 400 for a wrong direction, device id, tag or a missing picture, 401 for a wrong token, 413 for a picture
-over 3 MB. If the OCR finds no plate, only the tag goes to the backend, which refuses with `INCOMPLETE_ID` while both are
-required. If nothing at all was read the answer is `allowed: false` with reason `NO_READ`.
+over 3 MB. If the OCR finds no plate, only the tag goes to the backend, which then uses the tag. If nothing at all was read the answer is `allowed: false` with reason `NO_READ`.
 
 Set a `READER_TOKEN` (an environment variable on the laptop and the same text in the sketch) so only your boards can
 send pictures.
@@ -163,7 +175,9 @@ entry; it does not move the servo.** For now security lifts the barrier by hand.
 servo to open for manual entries too, the backend can add a "pending open" command that the board checks with
 each heartbeat. Ask for it if needed.
 
-## 8. The boards: ESP32-S3 camera + RFID
+## 8. Optional: ESP32-S3 camera boards
+
+*Not used by the gate desk. Kept for a possible later upgrade.*
 
 We use **two ESP32-S3 camera boards**, one at the entrance and one at the exit. They run the same sketch,
 `esp32/gate_controller/gate_controller.ino`. The only difference is `DIRECTION` and `DEVICE_ID` at the top

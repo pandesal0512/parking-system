@@ -1,5 +1,7 @@
 # ESP32-S3 gate board setup (Arduino IDE, Windows)
 
+> **Optional.** The gate currently uses the laptop camera and the USB RFID reader (`tools/gate_desk.py`, see `docs/HARDWARE.md`). This guide is only for the alternative with ESP32-S3 camera boards.
+
 This guide sets up the ESP32-S3 camera board that reads the RFID tag, photographs the plate and opens the barrier.
 It covers installing the Arduino IDE (the tool that flashes the board), the board package and libraries, the sketch
 settings, wiring, uploading and testing. You need one board per lane: one for the entrance (IN) and one for the exit (OUT).
@@ -146,7 +148,6 @@ Keep the phone plugged in during testing, since hotspots use a lot of battery. S
 | Red LED stays on | No Wi-Fi connection, or the camera failed | Check the network name and password, and that it's 2.4 GHz |
 | `REFUSED: Use the manual gate` | The board can't reach the gate laptop | Check that `plate_gate.py` is running, `LAPTOP_HOST` and `LAPTOP_PORT` are right, and allow Python through the Windows firewall. Test `http://<laptop address>:8090/health` from a phone |
 | `REFUSED: Wrong reader token` | `READER_TOKEN` differs | Make the sketch and the laptop's `READER_TOKEN` exactly equal |
-| Refused with `INCOMPLETE_ID` | The plate or the tag was not read | Tap again with the plate in view. Improve the light and the aim (`/capture`) |
 | Refused with `TAG_MISMATCH` or `UNKNOWN_TAG` | The tag is not assigned to this vehicle | The super admin assigns the tag to the vehicle in the web app |
 | Barrier doesn't move | Servo wiring or power, or this is the OUT board | Power the servo from 5V, share the ground, check `SERVO_PIN`. Only the entrance board moves a barrier |
 | No `TAG ...` line when a tag is tapped | RC522 wiring | Check the RFID pins and that the reader gets 3.3V |
@@ -161,3 +162,22 @@ Keep the phone plugged in during testing, since hotspots use a lot of battery. S
 - [ ] `http://<board address>/capture` shows a clear picture of where the plate will be
 - [ ] Tapping a tag prints `TAG ...` in the Serial Monitor
 - [ ] `plate_gate.py` running on the gate laptop, and a registered vehicle with its tag assigned opens the barrier
+
+## The gate screen (2.0 inch TFT on the ESP32-S3 board)
+
+The gate's screen shows the mode (CAMERA or RFID), the direction (IN or OUT), the hint, and the server's answer, the same as the gate window.
+
+**Wiring** (from the labels on the expansion board): BLK to IO42, RES to RST, SDA to IO40, CLK to IO41, CS to IO47, DC to IO39, VCC to 3V3, GND to GND.
+
+**Steps**
+1. In the Arduino IDE, install the libraries **Adafruit GFX Library** and **Adafruit ST7789**.
+2. Board: **ESP32S3 Dev Module**. Open `esp32\gate_display\gate_display.ino`, select the board's COM port, and upload.
+3. Close the Serial Monitor. Only one program can use the USB port at a time.
+4. Find the COM port in Device Manager (Ports). For example COM6.
+5. Start the gate test with the screen:
+   ```
+   python tools\gate_test_one_camera.py --backend http://localhost:8080 --camera 0 --display COM6
+   ```
+   Or set `GATE_DISPLAY=COM6` in the environment.
+
+The screen only shows what the laptop sends. It doesn't make entry decisions, and it doesn't need Wi-Fi.

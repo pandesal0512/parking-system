@@ -15,8 +15,7 @@ public record AppProperties(
         @DefaultValue Demo demo,
         @DefaultValue LogRetention logs,
         @DefaultValue Device device,
-        @DefaultValue Cards cards,
-        @DefaultValue Gate gate) {
+        @DefaultValue Cards cards) {
 
     public record Jwt(
             @DefaultValue("") String secret,
@@ -92,17 +91,18 @@ public record AppProperties(
             @DefaultValue("30") int onlineSeconds) {
     }
 
-    /**
-     * requireBoth: at the entrance the gate needs the plate AND the RFID tag, and both must belong to the same
-     * registered vehicle. When false (the default), the plate is used first and the RFID tag is the backup when the
-     * plate cannot be read or is not registered. A plate of another vehicle is still refused. Exits need only one.
-     */
-    public record Gate(@DefaultValue("false") boolean requireBoth) {
-    }
 
+    /**
+     * How long records are kept before the nightly cleanup deletes them (the super admin can change these in Admin settings).
+     * retentionDays: finished visits and refused gate attempts. auditDays: the audit trail.
+     * rejectedCardDays: days after a registration card was rejected. penaltyDays: days after a penalty was issued.
+     */
     /** Entry and exit logs older than this many days are deleted by the nightly cleanup. */
     public record LogRetention(
-            @DefaultValue("30") int retentionDays,
+            @DefaultValue("365") int retentionDays,
+            @DefaultValue("365") int auditDays,
+            @DefaultValue("90") int rejectedCardDays,
+            @DefaultValue("365") int penaltyDays,
             @DefaultValue("true") boolean cleanupEnabled) {
     }
 

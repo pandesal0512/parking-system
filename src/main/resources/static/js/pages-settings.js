@@ -13,7 +13,7 @@
     const { el, notice, badge, loading, label } = UI;
     const Pages = (window.Pages = window.Pages || {});
 
-    const GROUP_NAME = { capacity: 'Parking capacity', reservations: 'Reservations', penalties: 'Penalties', gate: 'Gate and devices', cards: 'Registration cards' };
+    const GROUP_NAME = { capacity: 'Parking capacity', reservations: 'Reservations', penalties: 'Penalties', gate: 'Gate and devices', cards: 'Registration cards', retention: 'Data retention' };
 
     /** What each setting is called on the page. */
     const SETTING_TEXT = {
@@ -25,9 +25,13 @@
         'cards.auto-reserve-default': ['Reserve class days automatically', 'Whether new students start with automatic reservation on, once their registration card is approved. Each student can change their own.'],
         'penalty.no-show-ban-threshold': ['Reservation ban after', 'How many no-shows before a user can no longer reserve.', 'no-shows'],
         'penalty.overstay-suspension-days': ['Overstay suspension', 'Days a user cannot reserve or enter after an overstay.', 'days'],
-        'gate.require-both': ['Entry needs', 'The plate is used first. The RFID tag is the backup when the plate cannot be read or is not registered. A plate or tag that belongs to another vehicle is refused. Exits need only one.'],
         'cards.required': ['Students must upload a card', 'A student has to upload the registration card before registering a vehicle.'],
-        'cards.max-mb': ['Largest file', 'PDF files only.', 'MB']
+        'cards.max-mb': ['Largest file', 'PDF files only.', 'MB'],
+        'gate.rfid-cooldown-minutes': ['RFID card cooldown', 'After a card is used for an entry or exit, the same card is ignored for this long. This stops a double tap.', 'minutes'],
+        'retention.logs-days': ['Visit logs and refused attempts', 'Finished visits, refused gate attempts and their gate photos.', 'days'],
+        'retention.audit-days': ['Audit trail', 'Who did what. Changes to these retention periods are always kept.', 'days'],
+        'retention.rejected-cards-days': ['Rejected registration cards', 'Counted from the day the card was rejected. The PDF is deleted too.', 'days'],
+        'retention.penalties-days': ['Penalty records', 'Counted from the day the penalty was issued. A suspension or ban that is still running is not affected.', 'days']
     };
 
     Pages.adminSettings = function (me, root) {
@@ -133,16 +137,13 @@
             if (!def) return null;
             const [title, text, unit] = SETTING_TEXT[key];
             let control;
-            if (key === 'gate.require-both') {
-                control = segmentedControl([{ value: 'true', label: 'Plate + RFID' }, { value: 'false', label: 'Either one' }],
-                    state.values[key], (v) => { state.values[key] = v; refreshBar(); }, title);
-            } else if (def.kind === 'SWITCH') {
+            if (def.kind === 'SWITCH') {
                 control = switchControl(state.values[key] === 'true', (v) => { state.values[key] = String(v); refreshBar(); }, title);
             } else {
                 control = numberControl(Number(state.values[key]), def.min, def.max, unit,
                     (n) => { state.values[key] = String(n); refreshBar(); }, title);
             }
-            resets.push(() => control.reset(key === 'gate.require-both' || def.kind !== 'SWITCH' ? state.values[key] : state.values[key] === 'true'));
+            resets.push(() => control.reset(def.kind !== 'SWITCH' ? state.values[key] : state.values[key] === 'true'));
             return row(title, text, control.node);
         }
 
@@ -191,11 +192,13 @@
         function gateSection() {
             const devices = (state.dashboard && state.dashboard.devices) || [];
             const rows = devices.length === 0
-                ? [el('p', { class: 'soft settings-empty' }, 'No gate board has connected since the server started.')]
+                ? [el('p', { class: 'soft settings-empty' }, 'No gate device has connected since the server started.')]
                 : devices.map((d) => row(d.deviceId, 'Last heard ' + d.secondsAgo + (d.secondsAgo === 1 ? ' second ago' : ' seconds ago'),
                     badge(d.online ? 'Online' : 'Offline', d.online ? 'good' : 'bad')));
-            return card('gate', 'Gate and devices', 'The ESP32-S3 camera boards, and how the gate decides who comes in.',
-                settingRow('gate.require-both'), ...rows);
+            return card('gate', 'Gate and devices', 'Gate computers and boards that have reported in. The gate reads the plate first; the RFID card is the backup.',
+                ...rows);
+            return card('gate', 'Gate and devices', 'Gate computers and cameras that have reported in. The gate reads the plate first; the RFID card is the backup and decides in or out by itself.',
+                settingRow('gate.rfid-cooldown-minutes'), ...rows);
         }
 
         /** Staff accounts and the audit log are existing pages, shown inside a card. */
@@ -221,6 +224,8 @@
                 { id: 'gate', title: 'Gate and devices', node: gateSection() },
                 { id: 'cards', title: 'Registration cards', node: card('cards', 'Registration cards', 'The registration card a student uploads with their vehicle.',
                     ...['cards.required', 'cards.max-mb'].map(settingRow)) },
+                { id: 'retention', title: 'Data retention', node: card('retention', 'Data retention', 'How long records are kept. Records older than this are deleted every night at 3:00. Shortening a period deletes the older records for good, so you will be asked to confirm.',
+                    ...['retention.logs-days', 'retention.audit-days', 'retention.rejected-cards-days', 'retention.penalties-days'].map(settingRow)) },
                 { id: 'staff', title: 'Staff accounts', node: embedded('staff', 'Staff accounts', 'Parking managers and the people who sign in to run the gate.', Pages.staffAccounts) },
             ];
             list.forEach((s) => sections.push(s));
@@ -293,6 +298,21 @@
             try {
                 const values = {};
                 changedKeys().forEach((k) => { values[k] = state.values[k]; });
+                // A shorter retention period deletes records. Say how many, and ask first.
+                const shorter = {};
+                Object.keys(values).forEach((k) => {
+                    if (k.startsWith('retention.') && Number(values[k]) < Number(state.saved[k])) shorter[k] = values[k];
+                });
+                if (Object.keys(shorter).length) {
+                    const n = await Api.post('/api/admin/settings/retention-preview', { values: shorter });
+                    if (n.visits + n.refused + n.audit + n.rejectedCards + n.penalties > 0) {
+                        const parts = [[n.visits, 'visits'], [n.refused, 'refused attempts'], [n.audit, 'audit entries'],
+                            [n.rejectedCards, 'rejected cards'], [n.penalties, 'penalty records']]
+                            .filter((x) => x[0] > 0).map((x) => x[0] + ' ' + x[1]);
+                        const ok = window.confirm('Saving will delete ' + parts.join(', ') + ' the next time the cleanup runs (tonight at 3:00). This cannot be undone.\n\nSave anyway?');
+                        if (!ok) return;
+                    }
+                }
                 if (Object.keys(values).length) await Api.put('/api/admin/settings', { values });
                 for (const c of changedCapacity()) {
                     await Api.put('/api/admin/capacity/' + c.area + '/' + c.vehicleType, { capacity: state.capValues[c.area + '/' + c.vehicleType] });

@@ -22,7 +22,9 @@ public record LogResponse(
         boolean overstay,
         boolean override,
         String overrideReason,
-        UserType ownerType) {
+        UserType ownerType,
+        String entryPhoto,
+        String exitPhoto) {
 
     public static LogResponse from(AccessLog log) {
         Vehicle vehicle = log.getVehicle();
@@ -41,6 +43,8 @@ public record LogResponse(
                 log.isOverstay(),
                 log.isOverride(),
                 log.getOverrideReason(),
-                visitor ? null : vehicle.getOwner().getUserType());
+                visitor ? null : vehicle.getOwner().getUserType(),
+                log.getEntryPhoto(),
+                log.getExitPhoto());
     }
 }

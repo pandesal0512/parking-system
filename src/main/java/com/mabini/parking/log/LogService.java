@@ -1,6 +1,7 @@
 package com.mabini.parking.log;
 
 import com.mabini.parking.common.exception.ApiException;
+import com.mabini.parking.gate.SnapshotService;
 import com.mabini.parking.log.dto.DeniedResponse;
 import com.mabini.parking.log.dto.LogResponse;
 import org.springframework.data.domain.PageRequest;
@@ -25,11 +26,28 @@ public class LogService {
 
     private final DeniedAttemptRepository denied;
     private final Clock clock;
+    private final SnapshotService snapshots;
 
-    public LogService(AccessLogRepository logs, DeniedAttemptRepository denied, Clock clock) {
+    public LogService(AccessLogRepository logs, DeniedAttemptRepository denied, Clock clock, SnapshotService snapshots) {
         this.logs = logs;
         this.denied = denied;
         this.clock = clock;
+        this.snapshots = snapshots;
+    }
+
+    /** Removes one gate photo: the file is deleted and the visit or refused attempt stays, just without the picture. */
+    @Transactional
+    public void deleteGatePhoto(String name) {
+        List<AccessLog> entries = logs.findByEntryPhoto(name);
+        List<AccessLog> exits = logs.findByExitPhoto(name);
+        List<DeniedAttempt> refused = denied.findByPhoto(name);
+        if (entries.isEmpty() && exits.isEmpty() && refused.isEmpty()) {
+            throw ApiException.notFound("PHOTO_NOT_FOUND", "That photo is not available.");
+        }
+        entries.forEach(l -> l.setEntryPhoto(null));
+        exits.forEach(l -> l.setExitPhoto(null));
+        refused.forEach(d -> d.setPhoto(null));
+        snapshots.delete(name);
     }
 
     /**

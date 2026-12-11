@@ -1,5 +1,7 @@
 # Gate setup, step by step
 
+> **Optional.** The gate currently uses the laptop camera and the USB RFID reader (`tools/gate_desk.py`, see `docs/HARDWARE.md`). This guide is only for the alternative with ESP32-S3 camera boards.
+
 Everything needed to get the ESP32-S3 camera boards, the plate reader and the backend working together. Do the parts in order. The other guides go deeper: `ESP32_SETUP.md` (the board), `PYTHON_SETUP.md` (Python and the OCR libraries) and `HARDWARE.md` (the device API and the wiring table).
 
 ## What connects to what
@@ -121,7 +123,6 @@ Each board decides the direction by its `DIRECTION`. A vehicle seen by the IN bo
 | Serial Monitor shows `REFUSED: Use the manual gate` | The board cannot reach the gate laptop. Check `LAPTOP_HOST` and `LAPTOP_PORT`, that `plate_gate.py` is running, that both are on the same Wi-Fi, and the Windows firewall prompt for Python. Test `http://<laptop address>:8090/health` from a phone. |
 | `Wrong reader token` | `READER_TOKEN` in the sketch must equal the laptop's `READER_TOKEN`. |
 | The message says `Server refused the request` | `DEVICE_API_KEY` on the laptop must equal the one on the backend. |
-| `INCOMPLETE_ID` | The plate or the tag was not read. Tap again with the plate in view, and check the picture at `/capture`. |
 | `UNKNOWN_TAG` or `TAG_MISMATCH` | The tag is not assigned to this vehicle. The super admin assigns it (Part 7). |
 | The barrier does not move | Check the servo pin number and that it has 5V and a shared ground. Only the entrance board moves a barrier. |
 | The Gate page shows no device | Nothing has contacted the backend yet. The board sends its first heartbeat within 10 seconds of joining the Wi-Fi, and the laptop passes it on. |

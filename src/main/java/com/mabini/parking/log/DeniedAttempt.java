@@ -36,6 +36,18 @@ public class DeniedAttempt {
 
     private Long recordedBy;
 
+    /** File name of the gate camera photo taken at this attempt (null when there is none). */
+    @Column(length = 60)
+    private String photo;
+
+    public String getPhoto() {
+        return photo;
+    }
+
+    public void setPhoto(String photo) {
+        this.photo = photo;
+    }
+
     public Long getId() {
         return id;
     }

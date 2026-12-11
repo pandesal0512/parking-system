@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -59,10 +60,15 @@ public class GateService {
     private final RuntimeSettings props;
     private final PenaltyService penaltyService;
     private final Clock clock;
+    private final SnapshotService snapshots;
+
+    /** The gate photo of the request being handled (so deny/admit/leave can attach it). Cleared when the request ends. */
+    private final ThreadLocal<String> photo = new ThreadLocal<>();
 
     public GateService(VehicleRepository vehicles, AccessLogRepository logs, DeniedAttemptRepository denied,
                        ReservationRepository reservations, ParkingCapacityRepository capacities,
-                       AreaResolver areaResolver, RuntimeSettings props, PenaltyService penaltyService, Clock clock) {
+                       AreaResolver areaResolver, RuntimeSettings props, PenaltyService penaltyService, Clock clock,
+                       SnapshotService snapshots) {
         this.vehicles = vehicles;
         this.logs = logs;
         this.denied = denied;
@@ -72,6 +78,7 @@ public class GateService {
         this.props = props;
         this.penaltyService = penaltyService;
         this.clock = clock;
+        this.snapshots = snapshots;
     }
 
     /* ------------------------- members: plate in, plate out ------------------------- */
@@ -137,6 +144,7 @@ public class GateService {
         entry.setArea(reservation.getArea());
         entry.setEntryTime(now);
         entry.setRecordedBy(staffId);
+        entry.setEntryPhoto(photo.get());
         logs.save(entry);
 
         return new GateResult(true, null,
@@ -149,19 +157,68 @@ public class GateService {
     /**
      * What the gate hardware sends: the plate the camera read and/or the RFID tag the reader read.
      *
-     * Entry: with app.gate.require-both (the default) both are needed and they must belong to the same registered
-     * vehicle. With require-both off, either one is enough (a tag and a plate that disagree are still refused).
+     * Entry: the plate is used first and the RFID tag is the backup. Either one is enough. If both are sent and they
+     * belong to different vehicles, the entry is refused.
      * Exit: either one is enough, so a vehicle is never trapped inside by a misread.
+     *
+     * direction null means AUTOMATIC (used for the RFID reader): a vehicle that is inside is let out, and one that is
+     * not inside is let in. The same vehicle is ignored for the RFID cooldown after its last entry or exit.
+     * photoBase64 is the gate camera's photo (optional). It is saved and attached to the entry, exit or refusal.
      */
     @Transactional
-    public GateResult verifyDevice(String rawPlate, String rawTag, Direction direction) {
+    public GateResult verifyDevice(String rawPlate, String rawTag, Direction direction, String photoBase64) {
         String plate = Identifiers.normalize(rawPlate);
         String tag = Identifiers.normalizeTag(rawTag);
         if (plate.isEmpty() && tag.isEmpty()) {
             throw ApiException.badRequest("NOTHING_READ", "Send the plate, the RFID tag, or both.");
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        return direction == Direction.IN ? enterByDevice(plate, tag, now) : leaveByDevice(plate, tag, now);
+        String file = snapshots.save(photoBase64);
+        photo.set(file);
+        try {
+            GateResult result = direction == null ? autoByDevice(plate, tag, now)
+                    : direction == Direction.IN ? enterByDevice(plate, tag, now) : leaveByDevice(plate, tag, now);
+            boolean recorded = !"COOLDOWN".equals(result.reason()) && !"NO_ENTRY_RECORD".equals(result.reason());
+            if (file != null && !recorded) {
+                snapshots.delete(file);   // nothing was written for this read, so the photo is not kept
+            }
+            return result;
+        } finally {
+            photo.remove();
+        }
+    }
+
+    /** RFID: the direction is decided here. Inside means OUT, not inside means IN. */
+    private GateResult autoByDevice(String plate, String tag, LocalDateTime now) {
+        String shown = !plate.isEmpty() ? plate : shorten("TAG " + tag);
+        Vehicle byPlate = plate.isEmpty() ? null : vehicles.findByIdentifier(plate).orElse(null);
+        Vehicle byTag = tag.isEmpty() ? null : vehicles.findByRfidTag(tag).orElse(null);
+        if (!tag.isEmpty() && byTag == null) {
+            return deny(null, shown, null, null, DenyReason.UNKNOWN_TAG, "This RFID tag is not registered.", now);
+        }
+        if (byTag != null && byPlate != null && !byPlate.getId().equals(byTag.getId())) {
+            return deny(null, shown, byTag.getOwner().getFullName(), byTag.getVehicleType(), DenyReason.TAG_MISMATCH,
+                    "The plate and the RFID tag do not belong to the same vehicle.", now);
+        }
+        Vehicle vehicle = byTag != null ? byTag : byPlate;
+        if (vehicle == null) {
+            return deny(null, shown, null, null, DenyReason.UNREGISTERED, "This plate is not registered.", now);
+        }
+
+        AccessLog last = logs.findFirstByVehicleIdOrderByEntryTimeDesc(vehicle.getId()).orElse(null);
+        boolean inside = last != null && last.getExitTime() == null;
+        if (last != null) {
+            LocalDateTime lastScan = inside ? last.getEntryTime() : last.getExitTime();
+            LocalDateTime free = lastScan.plusMinutes(props.rfidCooldownMinutes());
+            if (now.isBefore(free)) {
+                long minutes = Math.max(1, (Duration.between(now, free).getSeconds() + 59) / 60);
+                return new GateResult(false, DenyReason.COOLDOWN.name(),
+                        "Already scanned. Try again in " + minutes + " minute" + (minutes == 1 ? "" : "s") + ".",
+                        inside ? Direction.OUT : Direction.IN, vehicle.getIdentifier(),
+                        vehicle.getOwner().getFullName(), vehicle.getVehicleType());
+            }
+        }
+        return inside ? leave(vehicle.getIdentifier(), now) : admit(null, vehicle.getIdentifier(), vehicle, now);
     }
 
     private GateResult enterByDevice(String plate, String tag, LocalDateTime now) {
@@ -169,19 +226,13 @@ public class GateService {
         Vehicle byPlate = plate.isEmpty() ? null : vehicles.findByIdentifier(plate).orElse(null);
         Vehicle byTag = tag.isEmpty() ? null : vehicles.findByRfidTag(tag).orElse(null);
 
-        if (props.gate().requireBoth() && (plate.isEmpty() || tag.isEmpty())) {
-            return deny(null, shown, null, null, DenyReason.INCOMPLETE_ID, plate.isEmpty()
-                    ? "The plate could not be read. The plate and the RFID tag are both needed."
-                    : "No RFID tag was read. The plate and the RFID tag are both needed.", now);
-        }
         if (!tag.isEmpty() && byTag == null) {
             return deny(null, shown, null, null, DenyReason.UNKNOWN_TAG, "This RFID tag is not registered.", now);
         }
         if (byTag != null && !plate.isEmpty()) {
             boolean samePlate = byPlate != null && byPlate.getId().equals(byTag.getId());
-            // With require-both a plate that is not the tag's plate is refused. With either-one, an unreadable or
-            // unregistered plate is forgiven when the tag is good, but a plate of ANOTHER vehicle never is.
-            if (!samePlate && (props.gate().requireBoth() || byPlate != null)) {
+            // An unreadable or unregistered plate is forgiven when the tag is good, but a plate of ANOTHER vehicle never is.
+            if (!samePlate && byPlate != null) {
                 return deny(null, shown, byTag.getOwner().getFullName(), byTag.getVehicleType(), DenyReason.TAG_MISMATCH,
                         "The plate and the RFID tag do not belong to the same vehicle.", now);
             }
@@ -241,6 +292,7 @@ public class GateService {
                     Direction.OUT, identifier, null, null);
         }
 
+        open.setExitPhoto(photo.get());
         boolean overstay = closeLog(open, now);
         return new GateResult(true, overstay ? "OVERSTAY" : null,
                 overstay ? "Exit recorded. The vehicle stayed past its reservation." : "Exit recorded.",
@@ -389,6 +441,7 @@ public class GateService {
         attempt.setReason(reason);
         attempt.setAttemptedAt(now);
         attempt.setRecordedBy(staffId);
+        attempt.setPhoto(photo.get());
         denied.save(attempt);
         return new GateResult(false, reason.name(), message, Direction.IN, identifier, ownerName, type);
     }

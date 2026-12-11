@@ -79,6 +79,29 @@ public class AccessLog {
     /** Id of the staff member who recorded it (a plain number, no join needed). */
     private Long recordedBy;
 
+    /** File names of the gate camera photos taken at entry and at exit (null when there is none). */
+    @Column(length = 60)
+    private String entryPhoto;
+
+    @Column(length = 60)
+    private String exitPhoto;
+
+    public String getEntryPhoto() {
+        return entryPhoto;
+    }
+
+    public void setEntryPhoto(String entryPhoto) {
+        this.entryPhoto = entryPhoto;
+    }
+
+    public String getExitPhoto() {
+        return exitPhoto;
+    }
+
+    public void setExitPhoto(String exitPhoto) {
+        this.exitPhoto = exitPhoto;
+    }
+
     public Long getId() {
         return id;
     }

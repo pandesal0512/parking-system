@@ -16,6 +16,8 @@ This document describes how the system protects personal data, what the school m
 | Registration card PDF and the details read from it (student number, course, year, block, term, class schedule) | Students | Server folder (`uploads`) and database |
 | Reservations, visit logs, denied gate attempts | Everyone who parks | Database |
 | Warnings, suspensions, penalties | Everyone who parks | Database |
+| Profile picture (optional, added by the person) | Anyone who adds one | Server folder `uploads/avatars` (`AVATAR_DIR`); the file name is in `users` |
+| Gate camera photos (one per entry, exit and refused attempt) | Vehicle owners, visitors and anyone in the picture | Server folder `uploads/gate-photos` and the visit log |
 | Plate numbers read by the gate camera | Vehicle owners and visitors | Used to decide entry; logged as visits |
 
 Passwords are never stored in readable form. Each password is kept as a one-way hash.
@@ -36,7 +38,10 @@ Passwords are never stored in readable form. Each password is kept as a one-way 
   - Parking managers and the super admin cannot make parking reservations.
 - **Registration cards:** only PDF files are accepted, up to 3 MB. Files are saved under random names. They are not served by the web server, so the only way to open a card is the super admin's download.
 - **Gate:** the barrier controller and the gate laptop authenticate with a device key. Without it, they cannot ask whether a vehicle may pass.
-- **Automatic deletion:** visit logs and denied gate attempts older than 30 days are deleted every night at 3 AM Manila time (`app.logs.retention-days=30`).
+- **Profile pictures:** optional. A JPG or PNG up to 2 MB is cut to a centred square, shrunk to 256x256 and saved again as a JPEG, which also removes any location or camera details hidden in the original. Only the owner and the parking staff can see a picture, and the person can remove it any time. Removing or replacing it deletes the file. There is no account deletion in the system yet; when one is added it must delete the picture file too (`AvatarService.delete`).
+- **Gate photos:** the super admin can delete a single photo (the trash-bin button on the photo in Gate activity). The deletion is written to the audit trail (GATE_PHOTO_DELETED).
+- **Gate photos (storage):** the gate cameras save a picture with each entry, exit and refused attempt. Only the parking manager and super admin can open them, and each opening is written to the audit trail (GATE_PHOTO_VIEWED). They are stored under random names in `uploads/gate-photos` (`SNAPSHOT_DIR`), not served by the web server, and deleted with the visit by the nightly cleanup. Put a notice at the gate that cameras are in use.
+- **Automatic deletion:** visit logs, refused gate attempts and their photos are deleted every night at 3 AM Manila time after the retention period (see section 4, item 6).
 - **Account changes:** a password change requires the current password. A temporary password from a reset must be changed at the next sign-in.
 - **Recorded actions:** gate entries and denied attempts, and penalties (warnings, no-shows, overstays), are kept in the system. Approvals, deactivations, and card views are not recorded yet (see section 4).
 
@@ -45,7 +50,7 @@ Passwords are never stored in readable form. Each password is kept as a one-way 
 ## 3. Steps taken on the server
 
 - [ ] BitLocker disk encryption turned on for the server drive, with the recovery key stored off the laptop.
-- [ ] HTTPS planned with a self-signed certificate for the local network. The gate board's connection is handled separately, since its sketch uses plain HTTP.
+- [ ] HTTPS planned with a self-signed certificate for the local network. The gate computer's connection is handled separately, since the gate desk uses plain HTTP.
 - [ ] Demo data and demo time turned off for real use (`DEMO_SEED_DATA` and `DEMO_TIME_CONTROL` set to false or removed).
 - [ ] Strong, unique values set for `JWT_SECRET`, `DEVICE_API_KEY`, the database password, and the first super admin password. The first super admin password is shown once in the server console when the account is created, so copy it then and change it on first sign-in.
 - [ ] `run-server.bat` and `run-gate.bat` kept private, since they contain passwords and keys. They must not be shared, photographed, or stored in Git.
@@ -59,17 +64,19 @@ Passwords are never stored in readable form. Each password is kept as a one-way 
 2. **Data is not encrypted on the disk** until BitLocker or VeraCrypt is turned on for each machine that stores data.
 3. **Backups contain all personal data.** They must be encrypted and stored in a secure place.
 4. **No second sign-in step yet.** Two-step sign-in (an authenticator app code) is not built. It is the next recommended change for the super admin and parking manager accounts. The password rule does not check passwords against lists of leaked passwords; only a short list of common ones is refused.
-5. **The gate board's connection is not encrypted, and its key is in the sketch.** Encrypting the board's connection needs HTTPS on the server, and the board's small memory and the self-signed certificate make it difficult. Until then: keep the board on the school's private Wi-Fi, give the device key only to the parking staff, change it if the board is lost, and use the USB connection (allowlist mode) where possible.
+5. **The gate computer talks to the server over plain HTTP, and its device key is in `deploy\run-gate.bat`.** Encrypting the connection needs HTTPS on the server and a self-signed certificate. Until then: keep both computers on the school's private Wi-Fi, keep `run-gate.bat` private, give the device key only to the parking staff, and change it if the gate computer is lost.
 6. **Retention decisions need the school's approval.** Visit logs and denied gate attempts are deleted after `LOG_RETENTION_DAYS` days (default 30). Registration cards and penalty records are kept until someone deletes them. Suggested values for the school to approve:
 
-   | Record | Suggested keep time | Setting |
-   |---|---|---|
-   | Visit logs and denied attempts | 365 days, for audits | `LOG_RETENTION_DAYS` in `run-server.bat` |
-   | Audit trail | 365 days | not automatic yet |
-   | Rejected registration cards | 90 days after rejection | not automatic yet |
-   | Penalties | while the student is enrolled, then 1 year | not automatic yet |
+   | Record | Default | Allowed range | Counted from |
+   |---|---|---|---|
+   | Visit logs and refused gate attempts | 365 days | 30 days to 10 years | the visit or attempt |
+   | Audit trail | 365 days | 90 days to 10 years | the entry |
+   | Rejected registration cards (record, schedule and PDF) | 90 days | 30 days to 10 years | the rejection |
+   | Penalty records | 365 days | 30 days to 10 years | the day issued |
 
-7. **Audit trail limits.** It records approvals, rejections, deactivations, password resets, penalty clearing, card and person-record views. It does not record lists being browsed, sign-ins, or plate lookups at the gate, beyond the gate's own log.
+   Limits that protect the data: only the super admin can change them. Saving a **shorter** period shows how many records it will delete and asks for confirmation, because the deletion cannot be undone. Every change is written to the audit trail with the old and new value, and those entries are never deleted automatically. A suspension or ban that is still running is not removed when old penalty records are deleted (it lives on the account). Cards that are pending or approved are not deleted by retention. The defaults can also be set before the first start with `LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `REJECTED_CARD_RETENTION_DAYS` and `PENALTY_RETENTION_DAYS` in `run-server.bat`.
+
+7. **Audit trail limits.** It records approvals, rejections, deactivations, password resets, penalty clearing, changes to settings, the nightly cleanup (how many records it deleted), card and person-record views, **failed sign-ins** (the username that was tried and why, never the password) and **sign-ins of staff** accounts. It does not record lists being browsed, successful sign-ins of ordinary users, or plate lookups at the gate, beyond the gate's own log.
 8. **Software updates are by hand.** Dependabot (`.github/dependabot.yml`) opens a pull request each week for Java libraries and monthly for GitHub Actions, but the server's Java, MySQL and Windows still need manual updates (see section 5).
 
 ## 5. Procedures

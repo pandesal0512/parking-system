@@ -118,6 +118,54 @@
         return el('section', { id: 'appearance' }, el('h2', { class: 'section first' }, 'Appearance'), group);
     }
 
+    /** An optional profile picture. Only you and the parking staff can see it, and you can remove it any time. */
+    function pictureSection(user) {
+        const box = errorBox();
+        const holder = el('div', { class: 'avatar-holder' });
+        const input = el('input', { type: 'file', id: 'avatar-file', name: 'avatar-file', accept: 'image/png,image/jpeg', hidden: true });
+        const choose = el('button', { type: 'button', class: 'btn small' });
+        const remove = el('button', { type: 'button', class: 'btn small quiet' }, 'Remove picture');
+        let has = Boolean(user.hasAvatar);
+        const showProblem = (text) => { box.textContent = text; box.hidden = false; };
+
+        function draw() {
+            holder.replaceChildren(UI.avatar(user.fullName, has, '/api/users/me/avatar', 'large'));
+            choose.textContent = has ? 'Change picture' : 'Add a picture';
+            remove.hidden = !has;
+        }
+        choose.addEventListener('click', () => input.click());
+        input.addEventListener('change', async () => {
+            const file = input.files && input.files[0];
+            input.value = '';
+            box.hidden = true;
+            if (!file) return;
+            if (file.size > 2 * 1024 * 1024) { showProblem('That picture is bigger than 2 MB. Choose a smaller one.'); return; }
+            const data = new FormData();
+            data.append('file', file);
+            try {
+                await busy(choose, () => Api.putForm('/api/users/me/avatar', data));
+                has = true;
+                draw();
+            } catch (err) {
+                showProblem(err.message);
+            }
+        });
+        remove.addEventListener('click', async () => {
+            box.hidden = true;
+            try {
+                await busy(remove, () => Api.del('/api/users/me/avatar'));
+                has = false;
+                draw();
+            } catch (err) {
+                showProblem(err.message);
+            }
+        });
+        draw();
+        return el('div', { class: 'picture-row' }, holder,
+            el('div', {}, box, el('div', { class: 'actions' }, choose, remove, input),
+                el('p', { class: 'soft' }, 'Optional. A JPG or PNG up to 2 MB. Only you and the parking staff can see it.')));
+    }
+
     function profileSection(user) {
         const standing = describeStanding(user);
         // Students and faculty always see their course or department, and can change it.
@@ -125,6 +173,7 @@
         const currentDepartment = el('dd', {}, user.department ? label('department', user.department) : 'Not set yet');
         return el('section', { id: 'profile' },
             el('h2', { class: 'section' }, 'Profile'),
+            pictureSection(user),
             el('dl', { class: 'facts' },
                 row('Name', user.fullName),
                 row('Username', user.username),

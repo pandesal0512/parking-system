@@ -331,7 +331,7 @@
         }
         const u = found.user;
         head.replaceChildren(
-            el('h1', {}, u.fullName),
+            el('div', { class: 'person-title' }, UI.avatar(u.fullName, u.hasAvatar, '/api/manager/users/' + u.id + '/avatar', 'large'), el('h1', {}, u.fullName)),
             el('p', { class: 'soft' },
                 '@' + u.username + ' \u00b7 ' + label('userType', u.userType)
                 + (u.department ? ' \u00b7 ' + label('department', u.department) : '')

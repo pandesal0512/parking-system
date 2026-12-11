@@ -21,7 +21,8 @@ public record UserResponse(
         int warningCount,
         LocalDateTime suspendedUntil,
         boolean registrationBanned,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        boolean hasAvatar) {
 
     public static UserResponse from(User u) {
         return new UserResponse(
@@ -37,6 +38,7 @@ public record UserResponse(
                 u.getWarningCount(),
                 u.getSuspendedUntil(),
                 u.isRegistrationBanned(),
-                u.getCreatedAt());
+                u.getCreatedAt(),
+                u.getAvatar() != null);
     }
 }

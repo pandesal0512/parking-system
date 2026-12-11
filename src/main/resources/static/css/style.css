@@ -758,3 +758,20 @@ button.back .icon { margin-right: 0; }
 #nav .nav-chevron.open .icon { transform: rotate(180deg); }
 #nav .nav-group-items { margin: 0 0 0.25rem 1.1rem; padding-left: 0.5rem; border-left: 1px solid var(--line); }
 #nav ul[hidden], #nav ul[hidden] * { display: none; }
+
+/* Gate photo pop-up: the delete (trash bin) button floats in the top right corner of the picture. */
+.photo-frame { position: relative; min-height: 4rem; }
+.photo-frame img { max-width: 100%; height: auto; display: block; border-radius: 0.5rem; }
+.photo-trash { position: absolute; top: 0.5rem; right: 0.5rem; width: 2.5rem; height: 2.5rem; padding: 0.5rem; display: grid; place-items: center;
+    border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
+.photo-trash:hover, .photo-trash:focus-visible { background: #c0392b; }
+.photo-trash svg { width: 1.25rem; height: 1.25rem; }
+
+/* Profile pictures */
+.avatar { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; overflow: hidden; flex: none;
+    background: var(--hover); color: var(--muted, inherit); font-weight: 600; font-size: 0.9rem; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar-large { width: 5rem; height: 5rem; font-size: 1.5rem; }
+.picture-row { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+.person-title { display: flex; align-items: center; gap: 0.75rem; }
+.person-title h1 { margin: 0; }

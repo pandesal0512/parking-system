@@ -25,10 +25,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The entrance needs the plate AND the RFID tag, and they must belong to the same vehicle. Exits need only one. */
+/** The gate reads the plate first. The RFID tag is the backup. Either one is enough, but a plate and tag of different vehicles are refused. */
 @SpringBootTest(properties = {
         "app.device.api-key=test-device-key-0123456789",
-        "app.gate.require-both=true",
         "app.reservation.auto-approve=false",
         "spring.datasource.url=jdbc:h2:mem:rfid_gate_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"
 })
@@ -116,52 +115,65 @@ class RfidGateTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rfidTag").doesNotExist());
     }
 
-    @Test
-    void entryNeedsPlateAndTagOfTheSameVehicle() throws Exception {
-        String admin = staff("rfid.admin", Role.SUPER_ADMIN);
-        String manager = staff("rfid.manager", Role.PARKING_MANAGER);
-        Object[] a = approvedVehicle("rfid.car1", "RF000021", admin);
-        Object[] b = approvedVehicle("rfid.car2", "RF000022", admin);
-        send(put("/api/manager/vehicles/" + a[1] + "/rfid"), admin, null, "{\"rfidTag\":\"AAAA0001\"}").andExpect(status().isOk());
-        send(put("/api/manager/vehicles/" + b[1] + "/rfid"), admin, null, "{\"rfidTag\":\"BBBB0002\"}").andExpect(status().isOk());
-
+    /** A vehicle with an approved reservation that is valid right now. */
+    private void reserveNow(Object[] vehicle, String manager) throws Exception {
         LocalDateTime start = LocalDateTime.now(clock).plusMinutes(1);
-        String created = send(post("/api/reservations"), (String) a[0], null, """
+        String created = send(post("/api/reservations"), (String) vehicle[0], null, """
                 {"start":"%s","end":"%s","reason":"test"}
                 """.formatted(start, start.plusHours(2))).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         // This test runs with reservations waiting for approval, so the parking manager approves it first.
         long reservationId = objectMapper.readTree(created).get("id").asLong();
         send(post("/api/manager/reservations/" + reservationId + "/approve"), manager, null, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void thePlateIsUsedFirstAndTheTagIsTheBackup() throws Exception {
+        String admin = staff("rfid.admin", Role.SUPER_ADMIN);
+        String manager = staff("rfid.manager", Role.PARKING_MANAGER);
+        Object[] a = approvedVehicle("rfid.car1", "RF000021", admin);
+        Object[] b = approvedVehicle("rfid.car2", "RF000022", admin);
+        Object[] c = approvedVehicle("rfid.car3", "RF000023", admin);
+        Object[] d = approvedVehicle("rfid.car4", "RF000024", admin);
+        send(put("/api/manager/vehicles/" + a[1] + "/rfid"), admin, null, "{\"rfidTag\":\"AAAA0001\"}").andExpect(status().isOk());
+        send(put("/api/manager/vehicles/" + b[1] + "/rfid"), admin, null, "{\"rfidTag\":\"BBBB0002\"}").andExpect(status().isOk());
+        send(put("/api/manager/vehicles/" + c[1] + "/rfid"), admin, null, "{\"rfidTag\":\"CCCC0003\"}").andExpect(status().isOk());
+        reserveNow(a, manager);   // b has no reservation on purpose
+        reserveNow(c, manager);
+        reserveNow(d, manager);
 
         // Nothing sent.
         send(post("/api/device/gate"), null, KEY, gate(null, null, "IN"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOTHING_READ"));
-        // Only one of the two.
-        send(post("/api/device/gate"), null, KEY, gate("RF000021", null, "IN"))
-                .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("INCOMPLETE_ID"));
-        send(post("/api/device/gate"), null, KEY, gate(null, "AAAA0001", "IN"))
-                .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("INCOMPLETE_ID"));
-        // A tag nobody owns.
-        send(post("/api/device/gate"), null, KEY, gate("RF000021", "FFFF9999", "IN"))
+        // A tag nobody owns, and a plate that is not registered.
+        send(post("/api/device/gate"), null, KEY, gate(null, "FFFF9999", "IN"))
                 .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("UNKNOWN_TAG"));
-        // A real tag on the wrong vehicle, and a plate that is not registered at all.
+        send(post("/api/device/gate"), null, KEY, gate("NOPE 0000", null, "IN"))
+                .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("UNREGISTERED"));
+        // The tag of one vehicle with the plate of ANOTHER is refused, even though either one alone would do.
         send(post("/api/device/gate"), null, KEY, gate("RF000022", "AAAA0001", "IN"))
                 .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("TAG_MISMATCH"));
-        send(post("/api/device/gate"), null, KEY, gate("NOPE 0000", "AAAA0001", "IN"))
-                .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("TAG_MISMATCH"));
-        // Vehicle B has the right plate and tag but no reservation: the usual rules still apply after the identity check.
-        send(post("/api/device/gate"), null, KEY, gate("rf-000022", "bb:bb:00:02", "IN"))
+        // The usual rules still apply after the vehicle is found: b has no reservation, by plate or by tag.
+        send(post("/api/device/gate"), null, KEY, gate("rf-000022", null, "IN"))
+                .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("NO_RESERVATION"));
+        send(post("/api/device/gate"), null, KEY, gate(null, "bb:bb:00:02", "IN"))
                 .andExpect(jsonPath("$.allowed").value(false)).andExpect(jsonPath("$.reason").value("NO_RESERVATION"));
 
-        // Vehicle A: plate and tag match, and it has a reservation.
-        send(post("/api/device/gate"), null, KEY, gate("rf-000021", "aa:aa:00:01", "IN"))
+        // The plate alone opens the gate (the camera mode).
+        send(post("/api/device/gate"), null, KEY, gate("rf-000024", null, "IN"))
+                .andExpect(jsonPath("$.allowed").value(true)).andExpect(jsonPath("$.identifier").value("RF000024"));
+        // The tag alone opens it too (the plate could not be read), and so does a good tag with an unreadable plate.
+        send(post("/api/device/gate"), null, KEY, gate(null, "aa:aa:00:01", "IN"))
                 .andExpect(jsonPath("$.allowed").value(true)).andExpect(jsonPath("$.identifier").value("RF000021"));
+        send(post("/api/device/gate"), null, KEY, gate("NOPE 0000", "CCCC0003", "IN"))
+                .andExpect(jsonPath("$.allowed").value(true)).andExpect(jsonPath("$.identifier").value("RF000023"));
         send(get("/api/manager/gate/inside"), manager, null, null)
                 .andExpect(jsonPath("$[*].identifier").value(hasItem("RF000021")));
 
-        // Leaving needs only one of them: here just the tag.
+        // Leaving needs only one of them: here just the tag, or just the plate.
         send(post("/api/device/gate"), null, KEY, gate(null, "AAAA0001", "OUT"))
+                .andExpect(jsonPath("$.allowed").value(true)).andExpect(jsonPath("$.reason").doesNotExist());
+        send(post("/api/device/gate"), null, KEY, gate("RF000024", null, "OUT"))
                 .andExpect(jsonPath("$.allowed").value(true)).andExpect(jsonPath("$.reason").doesNotExist());
         send(get("/api/manager/gate/inside"), manager, null, null)
                 .andExpect(jsonPath("$[?(@.identifier=='RF000021')]").isEmpty());

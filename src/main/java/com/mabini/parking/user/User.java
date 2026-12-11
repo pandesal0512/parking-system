@@ -53,6 +53,10 @@ public class User {
     @Column(length = 30)
     private String schoolId;
 
+    /** File name of the profile picture (optional). The picture is personal data, see docs/security-and-privacy.md. */
+    @Column(length = 60)
+    private String avatar;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
@@ -202,5 +206,13 @@ public class User {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getAvatar() {
+        return avatar;
+    }
+
+    public void setAvatar(String avatar) {
+        this.avatar = avatar;
     }
 }

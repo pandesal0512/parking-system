@@ -6,7 +6,7 @@ The project has three parts that run together:
 
 - a Java / Spring Boot backend with a database (MySQL, or H2 for quick tests)
 - a plain HTML, CSS and JavaScript front end, served by the same Spring Boot app
-- the gate hardware: ESP32-S3 camera boards with an RFID reader, and a Python plate reader on the gate laptop, which calls the backend with a device key
+- the gate hardware: a gate laptop with a camera and a USB RFID reader, running a Python gate desk that reads the plate and calls the backend with a device key
 
 It runs on one laptop at http://localhost:8080. Nothing is deployed anywhere.
 
@@ -25,11 +25,11 @@ People can only register as users. Manager accounts are created by the super adm
 
 1. A user registers and adds a vehicle (plate and type). A parking manager approves it.
 2. The user reserves a day, or several days, on a calendar. With the default settings the reservation is approved straight away, as long as the vehicle is approved and there is room.
-3. At the gate the camera reads the plate and the driver taps the vehicle's RFID tag. The backend checks that the plate and the tag belong to the same vehicle, that the vehicle is registered and approved, the owner is active and not suspended, the vehicle is not already inside, and there is a reservation for right now. If everything is fine it answers "allowed" and the barrier opens.
-4. The exit board does the same for leaving (either the plate or the tag is enough), and the visit is closed in the log.
+3. At the gate the camera reads the plate. If the plate cannot be read, the gate manager switches the gate desk to RFID and the driver taps the vehicle's card. The backend finds the vehicle by the plate or the card, checks that it is registered and approved, the owner is active and not suspended, the vehicle is not already inside, and there is a reservation for right now. If everything is fine it answers "allowed" and the barrier opens.
+4. The gate desk does the same for leaving (switch it to OUT; either the plate or the card is enough), and the visit is closed in the log.
 5. A background check runs every minute. A reservation that ended without the vehicle ever entering is a no-show. A vehicle still inside long after its reservation ended is an overstay. Students get penalties for both.
 
-If the boards or the hardware are down, the manager uses the Gate page to let vehicles in and out by hand.
+If the gate desk or the hardware is down, the manager uses the Gate page to let vehicles in and out by hand.
 
 ## What each person sees
 
@@ -80,7 +80,7 @@ Most of these are in `application.properties` and can be changed there.
 | Overstay | still inside 15 minutes after the reservation ends: cannot reserve or enter for 3 days (`app.penalty.overstay-suspension-days`) |
 | Faculty and personnel | never get warnings, suspensions or bans. A missed reservation is still marked No show. |
 | Visitors | name, vehicle type, plate number and the reason for the visit are all required |
-| Logs kept | 30 days, cleaned every night at 3 AM (`app.logs.retention-days`) |
+| Records kept | 365 days for visits, refused attempts, the audit trail and penalties, 90 days for rejected cards; cleaned every night at 3 AM. The super admin changes them in Admin settings > Data retention |
 | Wrong passwords | 5 tries, then the account is locked for 15 minutes |
 
 ### Faculty parking
@@ -89,24 +89,25 @@ Faculty and personnel have their own area in the lot, counted separately from th
 
 ## Gate hardware
 
-Each lane has an ESP32-S3 camera board with an RFID reader: one at the entrance (IN) and one at the exit (OUT). When a driver taps the vehicle's tag, the board takes a picture of the plate and sends it, with the tag number, over Wi-Fi to the gate laptop. A Python reader on the gate laptop (`tools/plate_gate.py`) reads the plate from the picture and asks the backend. By default an entry needs the plate and the tag to belong to the **same** registered vehicle (`app.gate.require-both`; set it to `false` and either one is enough). Exits are always lenient. The entrance board shows the answer with a green or red LED and lifts the servo barrier.
+The gate is a laptop with a camera (its own, or a phone streaming over Wi-Fi) and a USB RFID reader. The program `tools/gate_desk.py` shows the camera and has two modes: **CAMERA** (the default) reads the plate with the OCR and sends it to the backend, and **RFID** is the backup for when the plate cannot be read: the reader types the card number and the gate desk sends it. The gate manager switches with **M** (and **I** switches IN/OUT, **Q** quits). Either the plate or the card is enough, never both. The backend decides every entry with the same rules as the manual Gate page.
 
-The super admin assigns an RFID tag to each vehicle in the web app. Each board has its own device id (`gate-entry`, `gate-exit`) and shows as Online on the Gate page when the backend has heard from it in the last 30 seconds.
+The super admin assigns an RFID card to each vehicle in the web app (People > the person > Vehicle tab: click the field, tap the card, **Save tag**). The device shows as Online on the Gate page when the backend has heard from it in the last 30 seconds.
 
-The full step-by-step guide (device key, Arduino IDE, wiring, running, problems) is `docs/GATE_SETUP.md`. Quick start:
+Quick start:
 
 1. Choose a secret and set it as `DEVICE_API_KEY` on the backend. Without it the hardware endpoints stay off.
-2. Install Python 3.12 and the OCR library on the gate laptop (`docs/PYTHON_SETUP.md` has every step for Windows and IntelliJ).
-3. Flash the sketch on both boards and fill in the Wi-Fi and the gate laptop's address (`docs/ESP32_SETUP.md`).
-4. Start the backend, then run `python tools/plate_gate.py` on the gate laptop. Set the same key in the `DEVICE_API_KEY` environment variable, or the script asks for it.
+2. Install Python 3.12, OpenCV and the OCR library on the gate laptop (`docs/PYTHON_SETUP.md` has every step for Windows and IntelliJ).
+3. Edit `deploy\run-gate.bat` (server address, key, camera) and start it after the backend is running.
 
-`esp32/gate_controller/gate_controller.ino` is the sketch (the same file for both lanes) and `docs/HARDWARE.md` has the wiring table and the device API. Without any board, try `python tools/plate_gate.py --test-image car.jpg --rfid 04A3B2C1 --direction IN`.
+`docs/HARDWARE.md` has the device API and the rules. Without any camera, try `python tools/fake_gate.py` (a plate or a tag typed by hand).
+
+An alternative with ESP32-S3 camera boards is kept for later (`esp32/gate_controller/`, `docs/ESP32_SETUP.md`, `tools/plate_gate.py`). The gate desk does not use it.
 
 Other files:
 
-- `camera_test.py` fetches a picture from a board's camera and reads the plate, to check the aim and the light. It does not talk to the backend.
-- `tools/fake_gate.py` pretends to be the hardware (a plate and a tag), so the gate rules can be tried without a board.
-- `docs/HARDWARE.md` describes the device API and the plate-and-tag rule.
+- `camera_test.py` (ESP32 boards only) fetches a picture from a board's camera and reads the plate, to check the aim and the light. It does not talk to the backend.
+- `tools/fake_gate.py` pretends to be the hardware (a plate and a tag), so the gate rules can be tried without a camera.
+- `docs/HARDWARE.md` describes the device API and the plate-first, card-as-backup rule.
 
 ## Penalties
 
@@ -309,12 +310,13 @@ src/main/java/com/mabini/parking/
 src/main/resources/static/           the front end
 src/main/resources/db/migration/     Flyway migrations (the schema)
 docs/DATABASE_SETUP.md               MySQL on each laptop
-docs/GATE_SETUP.md                   gate setup step by step (ESP32-S3 boards, RFID, the gate laptop)
-docs/ESP32_SETUP.md                   the team's Arduino IDE walkthrough for the ESP32-S3 camera board
+docs/GATE_SETUP.md                   optional: gate setup with ESP32-S3 boards
+docs/ESP32_SETUP.md                   optional: Arduino IDE walkthrough for the ESP32-S3 camera board
 docs/HARDWARE.md                     the device API for the hardware team
 docs/PYTHON_SETUP.md                 Python and OCR setup for the gate laptop
-esp32/gate_controller/               ESP32-S3 sketch: camera + RFID, sends them to the gate laptop, moves the barrier
-tools/plate_gate.py                  gate laptop reader service: plate OCR, asks the backend
+esp32/gate_controller/               optional ESP32-S3 sketch (not used by the gate desk)
+tools/gate_desk.py                   the gate desk: camera plate reading, RFID backup mode, asks the backend
+tools/plate_gate.py                  OCR and backend helpers (and the reader service for ESP32 boards)
 tools/plate_logic.py                 plate picking, tag cleaning, request building
 tools/test_plate_logic.py            tests for the reader
 tools/fake_gate.py                   pretend to be the gate hardware

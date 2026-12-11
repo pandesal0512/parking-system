@@ -223,9 +223,24 @@
     }
 
 
+    /**
+     * A round profile picture. Shows the person's initials until the picture is loaded (or when there is none).
+     * `path` is the API address of the picture; it is fetched with the sign-in token, so it is never a public link.
+     */
+    function avatar(name, hasPicture, path, size) {
+        const initials = String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
+        const box = el('span', { class: 'avatar' + (size === 'large' ? ' avatar-large' : ''), role: 'img', 'aria-label': 'Profile picture of ' + (name || 'this person') }, initials);
+        if (hasPicture && window.Api) {
+            window.Api.imageUrl(path).then((url) => {
+                box.replaceChildren(el('img', { src: url, alt: '' }));
+            }).catch(() => { /* keep the initials */ });
+        }
+        return box;
+    }
+
     window.UI = {
         el, now, setServerTime, formatDateTime, formatDate, formatTime, formatClock, formatRange, when, toInputValue, toDateInputValue,
-        label, LABELS, typeOptions, notice, badge, loading, table, field, errorBox, clearErrors, showErrors, busy
+        avatar, label, LABELS, typeOptions, notice, badge, loading, table, field, errorBox, clearErrors, showErrors, busy
     };
 
     window.UI.ring = ring;

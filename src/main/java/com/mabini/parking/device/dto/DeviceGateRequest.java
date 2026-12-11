@@ -2,13 +2,12 @@ package com.mabini.parking.device.dto;
 
 import com.mabini.parking.common.enums.Direction;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
  * What the gate hardware sends when it has read a plate.
- * direction is fixed by where the device is mounted: IN at the entrance, OUT at the exit.
+ * direction is fixed by where a camera is mounted (IN at the entrance, OUT at the exit). The RFID reader sends none.
  */
 public record DeviceGateRequest(
 
@@ -25,6 +24,10 @@ public record DeviceGateRequest(
         @Size(max = 40, message = "The tag id is too long.")
         String rfidTag,
 
-        @NotNull(message = "Direction is required (IN or OUT).")
-        Direction direction) {
+        /** IN or OUT for a camera lane. Leave it out for the RFID reader: the server then decides (inside = OUT, else IN). */
+        Direction direction,
+
+        /** A photo from the gate camera: a JPEG as base64 (up to about 400 KB). Optional. */
+        @Size(max = 600_000, message = "The photo is too big.")
+        String photo) {
 }

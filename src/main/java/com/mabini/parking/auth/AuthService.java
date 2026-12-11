@@ -1,5 +1,6 @@
 package com.mabini.parking.auth;
 
+import com.mabini.parking.audit.AuditService;
 import com.mabini.parking.auth.dto.ChangePasswordRequest;
 import com.mabini.parking.auth.dto.LoginRequest;
 import com.mabini.parking.auth.dto.LoginResponse;
@@ -30,17 +31,19 @@ public class AuthService {
     private final JwtService jwtService;
     private final AppProperties props;
     private final Clock clock;
+    private final AuditService audit;
 
     /** Used to spend the same time on unknown usernames, so response time doesn't reveal who exists. */
     private final String dummyHash;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwtService,
-                       AppProperties props, Clock clock) {
+                       AppProperties props, Clock clock, AuditService audit) {
         this.users = users;
         this.encoder = encoder;
         this.jwtService = jwtService;
         this.props = props;
         this.clock = clock;
+        this.audit = audit;
         this.dummyHash = encoder.encode("not-a-real-password");
     }
 
@@ -106,10 +109,12 @@ public class AuthService {
         User user = users.findByUsername(username).orElse(null);
         if (user == null) {
             encoder.matches(request.password(), dummyHash);
+            audit.recordSignIn(null, username, "LOGIN_FAILED", "Unknown username");
             throw ApiException.unauthorized("INVALID_CREDENTIALS", INVALID_LOGIN);
         }
 
         if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            audit.recordSignIn(user.getId(), username, "LOGIN_FAILED", "Account locked");
             throw ApiException.tooManyRequests("ACCOUNT_LOCKED",
                     "Too many failed attempts. Please try again later.");
         }
@@ -122,16 +127,21 @@ public class AuthService {
             }
             user.setFailedLoginAttempts(attempts);
             users.save(user);
+            audit.recordSignIn(user.getId(), username, "LOGIN_FAILED", "Wrong password");
             throw ApiException.unauthorized("INVALID_CREDENTIALS", INVALID_LOGIN);
         }
 
         if (!user.isActive()) {
+            audit.recordSignIn(user.getId(), username, "LOGIN_FAILED", "Deactivated account");
             throw ApiException.forbidden("ACCOUNT_DISABLED", "This account has been deactivated.");
         }
 
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         users.save(user);
+        if (user.getRole() != Role.USER) {   // staff sign-ins are recorded; ordinary users' successful sign-ins are not
+            audit.recordSignIn(user.getId(), username, "LOGIN", null);
+        }
 
         return new LoginResponse(
                 jwtService.generateToken(user),

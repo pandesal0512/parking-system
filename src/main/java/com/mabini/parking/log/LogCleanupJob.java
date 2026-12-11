@@ -1,19 +1,19 @@
 package com.mabini.parking.log;
 
-import com.mabini.parking.config.AppProperties;
+import com.mabini.parking.retention.RetentionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
- * Deletes finished visits and denied attempts older than app.logs.retention-days (default 30).
- * Visits that are still open (vehicle inside) are never deleted. Runs daily at 03:00.
+ * The nightly cleanup (03:00). It deletes what is older than the periods in Admin settings > Data retention:
+ * finished visits and refused attempts, the audit trail, rejected registration cards and penalty records.
+ * Visits that are still open (vehicle inside) are never deleted.
  */
 @Component
 @ConditionalOnProperty(name = "app.logs.cleanup-enabled", havingValue = "true", matchIfMissing = true)
@@ -21,26 +21,19 @@ public class LogCleanupJob {
 
     private static final Logger log = LoggerFactory.getLogger(LogCleanupJob.class);
 
-    private final AccessLogRepository logs;
-    private final DeniedAttemptRepository denied;
-    private final AppProperties props;
+    private final RetentionService retention;
     private final Clock clock;
 
-    public LogCleanupJob(AccessLogRepository logs, DeniedAttemptRepository denied, AppProperties props, Clock clock) {
-        this.logs = logs;
-        this.denied = denied;
-        this.props = props;
+    public LogCleanupJob(RetentionService retention, Clock clock) {
+        this.retention = retention;
         this.clock = clock;
     }
 
     @Scheduled(cron = "0 0 3 * * *", zone = "Asia/Manila")
-    @Transactional
     public void run() {
-        LocalDateTime cutoff = LocalDateTime.now(clock).minusDays(props.logs().retentionDays());
-        int visits = logs.deleteFinishedBefore(cutoff);
-        int refused = denied.deleteBefore(cutoff);
-        if (visits > 0 || refused > 0) {
-            log.info("Log cleanup removed {} visit(s) and {} refused attempt(s) older than {}.", visits, refused, cutoff);
+        RetentionService.Counts counts = retention.purge(LocalDateTime.now(clock));
+        if (counts.total() > 0) {
+            log.info("Retention cleanup removed {}.", counts);
         }
     }
 }

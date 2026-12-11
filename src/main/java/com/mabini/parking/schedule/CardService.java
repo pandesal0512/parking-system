@@ -280,6 +280,23 @@ public class CardService {
         }
     }
 
+    /** Cleanup: deletes cards that were rejected before the cutoff, with their schedule and the PDF file. Returns how many. */
+    @Transactional
+    public int purgeRejectedBefore(LocalDateTime cutoff) {
+        List<RegistrationCard> old = cards.findReviewedBefore(CardStatus.REJECTED, cutoff);
+        for (RegistrationCard card : old) {
+            entries.deleteByCardId(card.getId());
+            cards.delete(card);
+            deleteQuietly(card.getFileName());
+        }
+        return old.size();
+    }
+
+    @Transactional(readOnly = true)
+    public long countRejectedBefore(LocalDateTime cutoff) {
+        return cards.countReviewedBefore(CardStatus.REJECTED, cutoff);
+    }
+
     private void deleteQuietly(String fileName) {
         try {
             Files.deleteIfExists(directory().resolve(fileName));

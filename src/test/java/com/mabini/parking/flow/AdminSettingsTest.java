@@ -88,7 +88,7 @@ class AdminSettingsTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_SETTING"));
         send(put("/api/admin/settings"), admin, "{\"values\":{\"nope.nothing\":\"1\"}}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("UNKNOWN_SETTING"));
-        send(put("/api/admin/settings"), admin, "{\"values\":{\"gate.require-both\":\"maybe\"}}").andExpect(status().isBadRequest());
+        send(put("/api/admin/settings"), admin, "{\"values\":{\"reservation.block-holidays\":\"maybe\"}}").andExpect(status().isBadRequest());
         send(put("/api/admin/settings"), admin, "{\"values\":{}}").andExpect(status().isBadRequest());
         send(get("/api/admin/settings"), admin, null)
                 .andExpect(jsonPath("$[?(@.key=='reservation.max-per-day')].changed").value(hasItem(false)));

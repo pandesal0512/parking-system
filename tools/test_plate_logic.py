@@ -169,3 +169,15 @@ class FakeSerial:
 
     def readline(self):
         return (self.replies.pop(0) if self.replies else "").encode()
+
+
+class DisplayLinkFormat(unittest.TestCase):
+    def test_line_has_five_fields_and_no_stray_separators(self):
+        from plate_logic import DisplayLink
+        line = DisplayLink.format_line("RFID", "IN", "Tap | the card", "OPEN 0000077727", True)
+        self.assertEqual(line, "RFID|IN|Tap / the card|OPEN 0000077727|1\n")
+        self.assertEqual(line.count("|"), 4)
+
+    def test_refused_answer_sends_zero(self):
+        from plate_logic import DisplayLink
+        self.assertTrue(DisplayLink.format_line("CAMERA", "OUT", "x", "KEEP CLOSED", False).endswith("|0\n"))

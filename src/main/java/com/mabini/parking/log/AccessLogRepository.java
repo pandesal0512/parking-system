@@ -14,6 +14,10 @@ import java.util.Optional;
 
 public interface AccessLogRepository extends JpaRepository<AccessLog, Long> {
 
+    List<AccessLog> findByEntryPhoto(String entryPhoto);
+
+    List<AccessLog> findByExitPhoto(String exitPhoto);
+
     boolean existsByVehicleIdAndExitTimeIsNull(Long vehicleId);
 
     /** The open (still inside) visit for this plate, for members and visitors who gave a plate. */
@@ -37,6 +41,20 @@ public interface AccessLogRepository extends JpaRepository<AccessLog, Long> {
     @Modifying
     @Query("delete from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff")
     int deleteFinishedBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    /** The most recent visit of a vehicle (open or finished). */
+    java.util.Optional<AccessLog> findFirstByVehicleIdOrderByEntryTimeDesc(Long vehicleId);
+
+    /** Photo file names of the visits the cleanup is about to delete (so the files can be deleted too). */
+    @Query("select l.entryPhoto from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff and l.entryPhoto is not null")
+    List<String> entryPhotosBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Query("select l.exitPhoto from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff and l.exitPhoto is not null")
+    List<String> exitPhotosBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    /** How many finished visits the cleanup would delete for this cutoff. */
+    @Query("select count(l) from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff")
+    long countFinishedBefore(@Param("cutoff") LocalDateTime cutoff);
 
     /** Visits that started in [from, to), with everything the export needs loaded in one query. */
     @Query("select l from AccessLog l left join fetch l.vehicle v left join fetch v.owner "

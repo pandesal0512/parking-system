@@ -105,13 +105,31 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    /** Fetches an image the server only gives to signed-in staff and returns an address the page can show. */
+    async function imageUrl(path) {
+        const token = getToken();
+        let response;
+        try {
+            response = await fetch(path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+        } catch (e) {
+            throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check that the backend is running.');
+        }
+        if (!response.ok) {
+            throw new ApiError(response.status, 'PHOTO_NOT_FOUND', response.status === 404
+                ? 'This photo is no longer stored (old photos are deleted automatically).' : 'The photo could not be loaded.');
+        }
+        return URL.createObjectURL(await response.blob());
+    }
+
     window.Api = {
         download,
+        imageUrl,
         ApiError,
         getToken,
         setToken,
         clearToken,
         upload: (path, formData) => request('POST', path, formData),
+        putForm: (path, formData) => request('PUT', path, formData),
         get: (path) => request('GET', path),
         post: (path, body) => request('POST', path, body === undefined ? {} : body),
         put: (path, body) => request('PUT', path, body),

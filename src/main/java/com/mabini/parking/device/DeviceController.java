@@ -53,7 +53,7 @@ public class DeviceController {
     public GateResult gate(@Valid @RequestBody DeviceGateRequest request) {
         registry.touch(request.deviceId());
         // No staff member is involved, so "recorded by" stays empty: that is how hardware entries are told apart.
-        return gateService.verifyDevice(request.identifier(), request.rfidTag(), request.direction());
+        return gateService.verifyDevice(request.identifier(), request.rfidTag(), request.direction(), request.photo());
     }
 
     /**

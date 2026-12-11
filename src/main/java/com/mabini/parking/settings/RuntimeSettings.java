@@ -23,9 +23,13 @@ public class RuntimeSettings {
             SettingDefinition.toggle("cards.auto-reserve-default", "reservations"),
             SettingDefinition.number("penalty.no-show-ban-threshold", "penalties", 1, 20),
             SettingDefinition.number("penalty.overstay-suspension-days", "penalties", 1, 30),
-            SettingDefinition.toggle("gate.require-both", "gate"),
             SettingDefinition.toggle("cards.required", "cards"),
-            SettingDefinition.number("cards.max-mb", "cards", 1, 10));
+            SettingDefinition.number("cards.max-mb", "cards", 1, 10),
+            SettingDefinition.number("gate.rfid-cooldown-minutes", "gate", 1, 60),
+            SettingDefinition.number("retention.logs-days", "retention", 30, 3650),
+            SettingDefinition.number("retention.audit-days", "retention", 90, 3650),
+            SettingDefinition.number("retention.rejected-cards-days", "retention", 30, 3650),
+            SettingDefinition.number("retention.penalties-days", "retention", 30, 3650));
 
     private final AppProperties base;
     private final AppSettingRepository repository;
@@ -92,16 +96,28 @@ public class RuntimeSettings {
                 b.checkSeconds());
     }
 
-    public AppProperties.Gate gate() {
-        return new AppProperties.Gate(toggle("gate.require-both", base.gate().requireBoth()));
-    }
-
     public AppProperties.Cards cards() {
         AppProperties.Cards b = base.cards();
         return new AppProperties.Cards(
                 toggle("cards.required", b.required()),
                 b.dir(),
                 overrides().containsKey("cards.max-mb") ? number("cards.max-mb", 3) * 1024L * 1024L : b.maxBytes());
+    }
+
+    /** How long each kind of record is kept (days). */
+    public AppProperties.LogRetention retention() {
+        AppProperties.LogRetention b = base.logs();
+        return new AppProperties.LogRetention(
+                number("retention.logs-days", b.retentionDays()),
+                number("retention.audit-days", b.auditDays()),
+                number("retention.rejected-cards-days", b.rejectedCardDays()),
+                number("retention.penalties-days", b.penaltyDays()),
+                b.cleanupEnabled());
+    }
+
+    /** After an RFID card is used, the same card is ignored for this many minutes (stops a double tap). */
+    public int rfidCooldownMinutes() {
+        return number("gate.rfid-cooldown-minutes", 15);
     }
 
     public AppProperties.VehicleRules vehicle() {
@@ -125,9 +141,13 @@ public class RuntimeSettings {
         d.put("cards.auto-reserve-default", "false");
         d.put("penalty.no-show-ban-threshold", String.valueOf(base.penalty().noShowBanThreshold()));
         d.put("penalty.overstay-suspension-days", String.valueOf(base.penalty().overstaySuspensionDays()));
-        d.put("gate.require-both", String.valueOf(base.gate().requireBoth()));
         d.put("cards.required", String.valueOf(base.cards().required()));
         d.put("cards.max-mb", String.valueOf(Math.max(1, base.cards().maxBytes() / (1024 * 1024))));
+        d.put("gate.rfid-cooldown-minutes", "15");
+        d.put("retention.logs-days", String.valueOf(base.logs().retentionDays()));
+        d.put("retention.audit-days", String.valueOf(base.logs().auditDays()));
+        d.put("retention.rejected-cards-days", String.valueOf(base.logs().rejectedCardDays()));
+        d.put("retention.penalties-days", String.valueOf(base.logs().penaltyDays()));
         return d;
     }
 
