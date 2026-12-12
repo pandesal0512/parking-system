@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -103,6 +104,12 @@ class ReservationApprovalTest {
     }
 
     /** A window starting "startMinutes" from now (all within the same booking range). */
+    /** A time on one fixed day, so both bookings in a test share a calendar day (the day limit depends on it). */
+    private String dayWindow(int hour, int minute, int lengthMinutes) {
+        LocalDateTime start = LocalDate.now(clock).plusDays(3).atTime(hour, minute);
+        return "{\"start\":\"%s\",\"end\":\"%s\"}".formatted(start, start.plusMinutes(lengthMinutes));
+    }
+
     private String window(int startMinutes, int lengthMinutes) {
         LocalDateTime start = LocalDateTime.now(clock).plusMinutes(startMinutes);
         return "{\"start\":\"%s\",\"end\":\"%s\"}".formatted(start, start.plusMinutes(lengthMinutes));
@@ -145,17 +152,17 @@ class ReservationApprovalTest {
         String manager = createManager("appr.manager2");
         String user = userWithApprovedVehicle("appr.user2", "apr 0002", manager);
 
-        long first = create(user, window(1, 30));
+        long first = create(user, dayWindow(9, 0, 30));
 
         // Different hours, same day: still refused.
-        send(post("/api/reservations"), user, window(120, 30)).andExpect(status().isConflict())
+        send(post("/api/reservations"), user, dayWindow(13, 0, 30)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DAILY_LIMIT"));
 
         // Withdrawing the waiting request frees the day.
         send(post("/api/reservations/" + first + "/cancel"), user, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
-        create(user, window(120, 30));
+        create(user, dayWindow(13, 0, 30));
     }
 
     @Test

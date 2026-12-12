@@ -38,6 +38,12 @@ public interface AccessLogRepository extends JpaRepository<AccessLog, Long> {
     List<AccessLog> findOverstaying(@Param("cutoff") LocalDateTime cutoff);
 
     /** Used by the cleanup job: finished visits older than the cutoff. */
+    @Query("select l.entryPhoto from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff and l.entryPhoto is not null")
+    java.util.List<String> entryPhotosOfFinishedBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Query("select l.exitPhoto from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff and l.exitPhoto is not null")
+    java.util.List<String> exitPhotosOfFinishedBefore(@Param("cutoff") LocalDateTime cutoff);
+
     @Modifying
     @Query("delete from AccessLog l where l.exitTime is not null and l.entryTime < :cutoff")
     int deleteFinishedBefore(@Param("cutoff") LocalDateTime cutoff);

@@ -86,7 +86,6 @@
         try {
             url = await Api.imageUrl('/api/manager/gate-photo/' + encodeURIComponent(name));
             slot.replaceChildren(el('img', { src: url, alt: title, style: 'max-width:100%;height:auto;display:block' }));
-            slot.replaceChildren(el('img', { src: url, alt: title }));
             if (viewer && viewer.role === 'SUPER_ADMIN') {
                 const trash = el('button', { type: 'button', class: 'photo-trash', title: 'Delete this photo', 'aria-label': 'Delete this photo' }, trashIcon());
                 trash.addEventListener('click', async () => {

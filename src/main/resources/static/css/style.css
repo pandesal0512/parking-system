@@ -775,3 +775,13 @@ button.back .icon { margin-right: 0; }
 .picture-row { display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
 .person-title { display: flex; align-items: center; gap: 0.75rem; }
 .person-title h1 { margin: 0; }
+
+/* Pilot test page */
+.pilot-banner { border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1rem; margin: 0.5rem 0 1rem; background: var(--surface); }
+.pilot-banner p { margin: 0 0 0.6rem; }
+.pilot-banner label { margin-right: 0.6rem; }
+.pilot-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+.pilot-stat { border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.9rem; background: var(--surface); display: flex; flex-direction: column; gap: 0.2rem; }
+.pilot-stat b { font-size: 1.4rem; }
+.pilot-stat span { color: var(--ink-soft); font-size: 0.85rem; }
+.pilot-filters { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.8rem; }

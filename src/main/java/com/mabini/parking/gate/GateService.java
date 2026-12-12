@@ -64,12 +64,13 @@ public class GateService {
 
     /** The gate photo of the request being handled (so deny/admit/leave can attach it). Cleared when the request ends. */
     private final ThreadLocal<String> photo = new ThreadLocal<>();
+    private final com.mabini.parking.pilot.PilotService pilot;
 
     public GateService(VehicleRepository vehicles, AccessLogRepository logs, DeniedAttemptRepository denied,
                        ReservationRepository reservations, ParkingCapacityRepository capacities,
                        AreaResolver areaResolver, RuntimeSettings props, PenaltyService penaltyService, Clock clock,
-                       SnapshotService snapshots) {
-        this.vehicles = vehicles;
+                       SnapshotService snapshots, com.mabini.parking.pilot.PilotService pilot) {
+        this.pilot = pilot;        this.vehicles = vehicles;
         this.logs = logs;
         this.denied = denied;
         this.reservations = reservations;
@@ -173,6 +174,9 @@ public class GateService {
             throw ApiException.badRequest("NOTHING_READ", "Send the plate, the RFID tag, or both.");
         }
         LocalDateTime now = LocalDateTime.now(clock);
+        if (pilot.isActive()) {
+            return pilot.record(plate, tag, direction, photoBase64, now);   // pilot test: everything is let through and recorded
+        }
         String file = snapshots.save(photoBase64);
         photo.set(file);
         try {

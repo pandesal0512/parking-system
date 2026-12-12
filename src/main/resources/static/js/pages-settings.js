@@ -25,6 +25,7 @@
         'cards.auto-reserve-default': ['Reserve class days automatically', 'Whether new students start with automatic reservation on, once their registration card is approved. Each student can change their own.'],
         'penalty.no-show-ban-threshold': ['Reservation ban after', 'How many no-shows before a user can no longer reserve.', 'no-shows'],
         'penalty.overstay-suspension-days': ['Overstay suspension', 'Days a user cannot reserve or enter after an overstay.', 'days'],
+        'pilot.show': ['Show the Pilot test page', 'Shows the Pilot test page in the menu, even when the pilot is off, so its data can be viewed or deleted. Pilot mode itself is switched on and off on that page.'],
         'cards.required': ['Students must upload a card', 'A student has to upload the registration card before registering a vehicle.'],
         'cards.max-mb': ['Largest file', 'PDF files only.', 'MB'],
         'gate.rfid-cooldown-minutes': ['RFID card cooldown', 'After a card is used for an entry or exit, the same card is ignored for this long. This stops a double tap.', 'minutes'],
@@ -189,14 +190,20 @@
                 ...parts);
         }
 
+        // A switch value may come back as true/false, 1/0 or text; this reads it either way.
+        function isOn(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
+
+        function pilotSection() {
+            return card('pilot', 'Pilot test page', 'Shows the Pilot test page in the menu. The pilot itself is switched on and off on that page.',
+                settingRow('pilot.show'));
+        }
+
         function gateSection() {
             const devices = (state.dashboard && state.dashboard.devices) || [];
             const rows = devices.length === 0
                 ? [el('p', { class: 'soft settings-empty' }, 'No gate device has connected since the server started.')]
                 : devices.map((d) => row(d.deviceId, 'Last heard ' + d.secondsAgo + (d.secondsAgo === 1 ? ' second ago' : ' seconds ago'),
                     badge(d.online ? 'Online' : 'Offline', d.online ? 'good' : 'bad')));
-            return card('gate', 'Gate and devices', 'Gate computers and boards that have reported in. The gate reads the plate first; the RFID card is the backup.',
-                ...rows);
             return card('gate', 'Gate and devices', 'Gate computers and cameras that have reported in. The gate reads the plate first; the RFID card is the backup and decides in or out by itself.',
                 settingRow('gate.rfid-cooldown-minutes'), ...rows);
         }
@@ -222,6 +229,7 @@
                 { id: 'penalties', title: 'Penalties', node: card('penalties', 'Penalties', 'What happens when someone does not show up or stays too long.',
                     ...['penalty.no-show-ban-threshold', 'penalty.overstay-suspension-days'].map(settingRow)) },
                 { id: 'gate', title: 'Gate and devices', node: gateSection() },
+                { id: 'pilot', title: 'Pilot test', node: pilotSection() },
                 { id: 'cards', title: 'Registration cards', node: card('cards', 'Registration cards', 'The registration card a student uploads with their vehicle.',
                     ...['cards.required', 'cards.max-mb'].map(settingRow)) },
                 { id: 'retention', title: 'Data retention', node: card('retention', 'Data retention', 'How long records are kept. Records older than this are deleted every night at 3:00. Shortening a period deletes the older records for good, so you will be asked to confirm.',
@@ -314,6 +322,7 @@
                     }
                 }
                 if (Object.keys(values).length) await Api.put('/api/admin/settings', { values });
+                if ('pilot.show' in values && window.setPilotShown) window.setPilotShown(isOn(values['pilot.show']));
                 for (const c of changedCapacity()) {
                     await Api.put('/api/admin/capacity/' + c.area + '/' + c.vehicleType, { capacity: state.capValues[c.area + '/' + c.vehicleType] });
                 }

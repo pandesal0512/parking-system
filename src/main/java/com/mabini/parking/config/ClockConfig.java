@@ -7,15 +7,14 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 /**
- * Every class that needs "the current time" must inject this Clock instead of calling
- * LocalDateTime.now() directly. That lets tests and the demo pretend it is another time
- * (the demo page moves the OffsetClock forward; see DemoController).
+ * Every class that needs "the current time" injects this Clock instead of calling LocalDateTime.now().
+ * It is always the computer's clock. To test a later date, change the date on the test computer.
  */
 @Configuration
 public class ClockConfig {
 
     @Bean
-    public OffsetClock clock() {
-        return new OffsetClock(Clock.system(AppTime.ZONE));
+    public Clock clock() {
+        return Clock.system(AppTime.ZONE);
     }
 }

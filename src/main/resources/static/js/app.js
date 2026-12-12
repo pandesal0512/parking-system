@@ -70,7 +70,7 @@
         { id: 'people', label: 'All people', group: 'People', icon: 'user', roles: ['SUPER_ADMIN'], render: Pages.people, wide: true },
         { id: 'audit', label: 'Audit log', group: 'People', icon: 'eye', roles: ['SUPER_ADMIN'], render: Pages.auditLog, wide: true },
         { id: 'admin-settings', label: 'Admin settings', group: 'System', icon: 'building', roles: ['SUPER_ADMIN'], render: Pages.adminSettings, wide: true },
-        { id: 'demo', label: 'Demo time', group: 'System', icon: 'refresh', roles: ['SUPER_ADMIN'], render: Pages.demo },
+        { id: 'pilot', label: 'Pilot test', group: 'System', icon: 'list', roles: ['SUPER_ADMIN'], render: Pages.pilot, wide: true },
         { id: 'registration', label: 'My registration', group: 'My account', icon: 'card', roles: ['USER'], render: Pages.vehicle },
         { id: 'reservations', label: 'Reservations', group: 'My account', icon: 'calendar', roles: ['USER'], render: Pages.reservations, wide: true },
         { id: 'logbook', label: 'Log book', group: 'My account', icon: 'list', roles: ['USER'], render: Pages.logbook, wide: true },
@@ -312,11 +312,27 @@
     }
 
     /* ---------- menu and routing ---------- */
+    // The Pilot test page is shown when the super admin switches it on in Admin settings, or while the pilot is on.
+    let pilotShown = false;
+    let pilotOn = false;
+    window.setPilotOn = (on) => {
+        pilotOn = !!on;
+        buildMenu();
+    };
+
     function visiblePages() {
         // A temporary password must be changed before anything else.
         if (me.mustChangePassword) return PAGES.filter((p) => p.id === 'settings');
-        return PAGES.filter((p) => p.roles.includes(me.role) && (!p.userTypes || p.userTypes.includes(me.userType)));
+        return PAGES.filter((p) => p.roles.includes(me.role) && (!p.userTypes || p.userTypes.includes(me.userType))
+            && (p.id !== 'pilot' || pilotShown || pilotOn));
     }
+
+    // Called by Admin settings when the switch changes, so the menu follows at once.
+    window.setPilotShown = (on) => {
+        pilotShown = !!on;
+        buildMenu();
+        if (!pilotShown && !pilotOn && window.location.hash === '#pilot') window.location.hash = '#dashboard';
+    };
 
     // Sub-items (such as Closed days and Penalties under Reservations) open when their parent is open.
     const openParents = new Set();
@@ -484,6 +500,14 @@
         document.getElementById('avatar').textContent = (me.fullName || me.username || '?').trim().charAt(0).toUpperCase();
         document.getElementById('menu-settings').hidden = me.mustChangePassword;
         buildMenu();
+        if (me.role === 'SUPER_ADMIN') {
+            Api.get('/api/admin/settings').then((defs) => {
+                const d = defs.find((x) => x.key === 'pilot.show');
+                const v = d && d.value;
+                window.setPilotShown(v === true || v === 1 || v === '1' || v === 'true');
+            }).catch(() => {});
+            Api.get('/api/pilot/status').then((s) => window.setPilotOn(s.on)).catch(() => {});
+        }
         showPage();
         content.focus();
     }

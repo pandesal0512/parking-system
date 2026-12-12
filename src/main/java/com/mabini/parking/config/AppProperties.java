@@ -74,11 +74,9 @@ public record AppProperties(
     }
 
     /**
-     * timeControl: lets the super admin move the system clock forward (for demos ONLY).
-     * seedData: adds sample accounts, vehicles and reservations at startup (for demos ONLY).
+     * seedData: adds sample accounts, vehicles and reservations at startup (demo data only).
      */
     public record Demo(
-            @DefaultValue("false") boolean timeControl,
             @DefaultValue("false") boolean seedData) {
     }
 

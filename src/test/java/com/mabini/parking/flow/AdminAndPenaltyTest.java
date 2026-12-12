@@ -8,7 +8,6 @@ import com.mabini.parking.common.enums.ParkingArea;
 import com.mabini.parking.common.enums.Role;
 import com.mabini.parking.common.enums.UserType;
 import com.mabini.parking.common.enums.VehicleType;
-import com.mabini.parking.config.OffsetClock;
 import com.mabini.parking.user.User;
 import com.mabini.parking.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -34,10 +33,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Staff account management, penalties (no-show, overstay), manual override and the faculty area.
- * It has its own in-memory database and turns on the demo clock, so it can move time forward.
+ * It has its own in-memory database and uses a test clock, so it can move time forward.
  */
+@org.springframework.context.annotation.Import(TestClockConfig.class)
 @SpringBootTest(properties = {
-        "app.demo.time-control=true",
         "spring.datasource.url=jdbc:h2:mem:admin_penalty_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"
 })
 @AutoConfigureMockMvc
@@ -50,7 +49,8 @@ class AdminAndPenaltyTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired UserRepository users;
     @Autowired PasswordEncoder encoder;
-    @Autowired OffsetClock clock;
+    @Autowired TestClock clock;
+    @Autowired com.mabini.parking.penalty.PenaltyService penaltyService;
     @Autowired ParkingCapacityRepository capacities;
 
     @AfterEach
@@ -147,11 +147,11 @@ class AdminAndPenaltyTest {
     }
 
     private void advance(String admin, int minutes) throws Exception {
-        doPost("/api/admin/demo/time/advance", admin, "{\"minutes\":" + minutes + "}").andExpect(status().isOk());
+        clock.advance(minutes);
     }
 
-    private ResultActions runCheck(String admin) throws Exception {
-        return doPost("/api/admin/demo/run-penalty-check", admin, null).andExpect(status().isOk());
+    private void runCheck(String admin) {
+        penaltyService.runChecks();
     }
 
     /* ---------- staff accounts ---------- */
@@ -255,22 +255,6 @@ class AdminAndPenaltyTest {
         doPost("/api/admin/staff/" + userId + "/reset-password", admin, null).andExpect(status().isNotFound());
         doPost("/api/admin/staff/" + managerId + "/deactivate", admin, null).andExpect(status().isOk());
         login("mgr.acct3", PASSWORD).andExpect(status().isForbidden());
-    }
-
-    /* ---------- demo clock ---------- */
-
-    @Test
-    void demoControlsAreSuperAdminOnly() throws Exception {
-        String admin = createStaff("adm.super4", Role.SUPER_ADMIN);
-        String manager = createStaff("mgr.demo4", Role.PARKING_MANAGER);
-
-        doPost("/api/admin/demo/time/advance", manager, "{\"minutes\":10}").andExpect(status().isForbidden());
-        doPost("/api/admin/demo/run-penalty-check", manager, null).andExpect(status().isForbidden());
-        doPost("/api/admin/demo/time/advance", admin, "{\"minutes\":0}").andExpect(status().isBadRequest());
-        doPost("/api/admin/demo/time/advance", admin, "{\"minutes\":90}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.offsetMinutes").value(90));
-        doGet("/api/time", manager).andExpect(status().isOk()).andExpect(jsonPath("$.demoTimeControl").value(true));
-        doPost("/api/admin/demo/time/reset", admin, null).andExpect(jsonPath("$.offsetMinutes").value(0));
     }
 
     /* ---------- no-show ---------- */

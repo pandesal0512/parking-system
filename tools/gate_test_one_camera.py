@@ -6,10 +6,11 @@ Gate test with ONE laptop camera (for testing before the two USB cameras are her
 
 Keys in the window:
   M       switch CAMERA / RFID
-  I       switch IN / OUT
+  I       switch IN / OUT (camera mode only; a card is automatic)
   Q, Esc  quit
 
-The backend decides every entry. The plate is used first; the RFID card is the backup.
+The backend decides every entry. The plate is used first; the RFID card is the backup and needs no direction:
+the server decides IN or OUT. A card tapped again within 20 seconds is ignored (the cooldown).
 
 Run (the backend must be running, and DEVICE_API_KEY must equal the server's key):
     set DEVICE_API_KEY=GateKey2026Mabini
@@ -28,6 +29,7 @@ from plate_logic import DisplayLink, build_gate_payload, normalize_tag, pick_pla
 
 CAMERA, RFID = "CAMERA", "RFID"
 PAUSE_AFTER_ANSWER = 4.0      # seconds to show an answer before the next read
+TAG_COOLDOWN = 20.0           # the same card is not sent again for this many seconds (it may still be on the reader)
 READ_EVERY_N_FRAMES = 8       # OCR is slow, so read a frame every few frames
 
 
@@ -73,6 +75,7 @@ def main():
     ocr = load_ocr()
 
     mode, direction = args.mode, args.direction
+    last_tag, last_tag_at = None, 0.0
     tag_typed = ""                 # digits the RFID reader has typed so far
     plate_seen, plate_count = None, 0
     frame_no = 0
@@ -84,23 +87,30 @@ def main():
     def hint_for(m):
         return "Point the camera at the plate" if m == CAMERA else "Tap the RFID card on the reader"
 
+    def shown_direction():
+        # A card needs no direction: the server decides IN or OUT from where the card was last seen.
+        return "AUTO" if mode == RFID else direction
+
     def show_screen(result="", ok=True):
         if screen:
-            screen.show(mode, direction, hint_for(mode), result, ok)
+            screen.show(mode, shown_direction(), hint_for(mode), result, ok)
 
     def send(plate="", tag="", frame=None):
         nonlocal answer, paused_until
         photo = snapshot_base64(frame) if frame is not None else None
-        ans = ask_backend(args.backend, key, build_gate_payload(args.device_id, direction, plate, tag, photo))
+        # In RFID mode the direction is left out, so the backend decides IN or OUT for the card.
+        sent_direction = None if tag else direction
+        ans = ask_backend(args.backend, key, build_gate_payload(args.device_id, sent_direction, plate, tag, photo))
         ok = bool(ans.get("allowed"))
         shown = ans.get("identifier") or plate or tag
-        answer = (f"{'OPEN' if ok else 'KEEP CLOSED'} {shown}: {ans.get('message', '')}",
+        where = f" ({ans.get('direction')})" if ans.get("direction") else ""
+        answer = (f"{'OPEN' if ok else 'KEEP CLOSED'} {shown}{where}: {ans.get('message', '')}",
                   (80, 220, 120) if ok else (80, 80, 255))
         paused_until = time.time() + PAUSE_AFTER_ANSWER
         print(answer[0], flush=True)
         show_screen(answer[0], ok)
 
-    print("Gate test (one camera). M = switch mode, I = switch IN/OUT, Q = quit.", flush=True)
+    print("Gate test (one camera). M = switch mode, I = switch IN/OUT (camera mode), Q = quit.", flush=True)
     show_screen()
     while True:
         ok, frame = cam.read()
@@ -121,7 +131,7 @@ def main():
                 send(plate=plate, frame=frame)
 
         draw(frame, [
-            (f"MODE: {mode}   DIRECTION: {direction}", (255, 255, 0)),
+            (f"MODE: {mode}   DIRECTION: {shown_direction()}", (255, 255, 0)),
             (("Point the camera at the plate" if mode == CAMERA else "Tap the RFID card on the reader"),
              (200, 200, 200)),
             answer,
@@ -136,7 +146,7 @@ def main():
             tag_typed = ""
             print(f"Mode: {mode}", flush=True)
             show_screen()
-        elif k == KEY_I:
+        elif k == KEY_I and mode == CAMERA:
             direction = "OUT" if direction == "IN" else "IN"
             print(f"Direction: {direction}", flush=True)
             show_screen()
@@ -146,7 +156,10 @@ def main():
                 tag_typed = ""
                 if tag is None:
                     answer = ("That is not an RFID tag. Tap the card again.", (80, 80, 255))
+                elif tag and tag == last_tag and now - last_tag_at < TAG_COOLDOWN:
+                    answer = (f"Card {tag} was just read. Wait a moment before tapping it again.", (255, 200, 80))
                 elif tag:
+                    last_tag, last_tag_at = tag, now
                     send(tag=tag, frame=frame)
         elif mode == RFID and (48 <= k <= 57 or 65 <= k <= 70 or 97 <= k <= 102):
             tag_typed += chr(k).upper()     # the reader types 0-9 and A-F

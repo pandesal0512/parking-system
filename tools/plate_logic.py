@@ -143,6 +143,7 @@ class DisplayLink:
 
     def __init__(self, port, baud=115200):
         import serial  # only needed when a display is used
+        self.port = port
         self.ser = serial.Serial(port, baud, timeout=1)
         time.sleep(2)  # the board resets when its USB port is opened
 
@@ -153,7 +154,10 @@ class DisplayLink:
         return f"{clean(mode)}|{clean(direction)}|{clean(hint)}|{clean(result)}|{1 if ok else 0}\n"
 
     def show(self, mode, direction, hint, result="", ok=True):
-        self.ser.write(self.format_line(mode, direction, hint, result, ok).encode("utf-8"))
+        line = self.format_line(mode, direction, hint, result, ok)
+        self.ser.write(line.encode("utf-8"))
+        # Printed on the laptop so you can see the data leaving for the board.
+        print(f"Sent to display {self.port}: {line.strip()}", flush=True)
 
     def close(self):
         self.ser.close()

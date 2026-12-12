@@ -2,6 +2,7 @@ package com.mabini.parking.retention;
 
 import com.mabini.parking.audit.AuditEntryRepository;
 import com.mabini.parking.audit.AuditService;
+import com.mabini.parking.gate.SnapshotService;
 import com.mabini.parking.common.exception.ApiException;
 import com.mabini.parking.config.AppProperties;
 import com.mabini.parking.log.AccessLogRepository;
@@ -38,11 +39,12 @@ public class RetentionService {
     private final CardService cards;
     private final RuntimeSettings settings;
     private final AuditService audit;
+    private final SnapshotService snapshots;
     private final Clock clock;
 
     public RetentionService(AccessLogRepository logs, DeniedAttemptRepository denied, AuditEntryRepository auditEntries,
                             PenaltyRepository penalties, CardService cards, RuntimeSettings settings,
-                            AuditService audit, Clock clock) {
+                            AuditService audit, SnapshotService snapshots, Clock clock) {
         this.logs = logs;
         this.denied = denied;
         this.auditEntries = auditEntries;
@@ -50,6 +52,7 @@ public class RetentionService {
         this.cards = cards;
         this.settings = settings;
         this.audit = audit;
+        this.snapshots = snapshots;
         this.clock = clock;
     }
 
@@ -57,12 +60,19 @@ public class RetentionService {
     @Transactional
     public Counts purge(LocalDateTime now) {
         AppProperties.LogRetention p = settings.retention();
+        LocalDateTime visitCutoff = now.minusDays(p.retentionDays());
+        // The gate photos of what is about to be deleted; the files are removed after the records.
+        java.util.List<String> photos = new java.util.ArrayList<>();
+        photos.addAll(logs.entryPhotosOfFinishedBefore(visitCutoff));
+        photos.addAll(logs.exitPhotosOfFinishedBefore(visitCutoff));
+        photos.addAll(denied.photosBefore(visitCutoff));
         Counts counts = new Counts(
                 logs.deleteFinishedBefore(now.minusDays(p.retentionDays())),
                 denied.deleteBefore(now.minusDays(p.retentionDays())),
                 auditEntries.deleteOld(now.minusDays(p.auditDays())),
                 cards.purgeRejectedBefore(now.minusDays(p.rejectedCardDays())),
                 penalties.deleteBefore(now.minusDays(p.penaltyDays())));
+        photos.forEach(snapshots::delete);
         if (counts.total() > 0) {
             audit.record("RETENTION_CLEANUP", "SYSTEM", null, "Deleted: " + counts.visits() + " visits, "
                     + counts.refused() + " refused attempts, " + counts.audit() + " audit entries, "

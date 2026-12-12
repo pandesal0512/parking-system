@@ -28,6 +28,8 @@ public class RuntimeSettings {
             SettingDefinition.number("gate.rfid-cooldown-minutes", "gate", 1, 60),
             SettingDefinition.number("retention.logs-days", "retention", 30, 3650),
             SettingDefinition.number("retention.audit-days", "retention", 90, 3650),
+            SettingDefinition.toggle("pilot.show", "pilot"),
+            SettingDefinition.toggle("pilot.on", "pilot"),
             SettingDefinition.number("retention.rejected-cards-days", "retention", 30, 3650),
             SettingDefinition.number("retention.penalties-days", "retention", 30, 3650));
 
@@ -124,6 +126,16 @@ public class RuntimeSettings {
         return base.vehicle();
     }
 
+    /** Whether the Pilot test page is shown in the menu (it is always shown while the pilot is on). */
+    public boolean pilotShown() {
+        return toggle("pilot.show", false);
+    }
+
+    /** Whether the pilot test is on (the gate accepts every scan and records it). */
+    public boolean pilotOn() {
+        return toggle("pilot.on", false);
+    }
+
     /** Whether a new student's class days are reserved automatically once the card is approved. Off unless the super admin turns it on. */
     public boolean autoReserveDefault() {
         return toggle("cards.auto-reserve-default", false);
@@ -141,6 +153,8 @@ public class RuntimeSettings {
         d.put("cards.auto-reserve-default", "false");
         d.put("penalty.no-show-ban-threshold", String.valueOf(base.penalty().noShowBanThreshold()));
         d.put("penalty.overstay-suspension-days", String.valueOf(base.penalty().overstaySuspensionDays()));
+        d.put("pilot.show", "false");
+        d.put("pilot.on", "false");
         d.put("cards.required", String.valueOf(base.cards().required()));
         d.put("cards.max-mb", String.valueOf(Math.max(1, base.cards().maxBytes() / (1024 * 1024))));
         d.put("gate.rfid-cooldown-minutes", "15");

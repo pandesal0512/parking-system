@@ -33,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Gate photos (kept with each entry, exit and refusal, staff only) and the RFID reader's automatic in/out with its cooldown.
  */
+@org.springframework.context.annotation.Import(TestClockConfig.class)
 @SpringBootTest(properties = {
         "app.device.api-key=test-device-key-0123456789",
         "app.reservation.auto-approve=false",
@@ -51,7 +52,7 @@ class GatePhotoAndAutoTest {
     @Autowired ObjectMapper objectMapper;
     @Autowired UserRepository users;
     @Autowired PasswordEncoder encoder;
-    @Autowired Clock clock;
+    @Autowired TestClock clock;
     @Autowired DeniedAttemptRepository denied;
 
     private ResultActions send(MockHttpServletRequestBuilder b, String bearer, String deviceKey, String json) throws Exception {
@@ -105,7 +106,7 @@ class GatePhotoAndAutoTest {
     }
 
     private void advance(String admin, int minutes) throws Exception {
-        send(post("/api/admin/demo/time/advance"), admin, null, "{\"minutes\":" + minutes + "}").andExpect(status().isOk());
+        clock.advance(minutes);
     }
 
     private static String body(String plate, String tag, String direction, String photo) {
