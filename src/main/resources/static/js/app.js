@@ -312,27 +312,27 @@
     }
 
     /* ---------- menu and routing ---------- */
-    // The Pilot test page is shown when the super admin switches it on in Admin settings, or while the pilot is on.
-    let pilotShown = false;
+    // The Pilot test page is in the menu while the pilot is ON (Admin settings > Pilot test), and afterwards for as long as
+    // there is recorded pilot data, so the data can still be viewed.
     let pilotOn = false;
+    let pilotHasData = false;
     window.setPilotOn = (on) => {
         pilotOn = !!on;
         buildMenu();
+        if (!pilotOn && !pilotHasData && window.location.hash === '#pilot') window.location.hash = '#dashboard';
+    };
+    window.setPilotData = (has) => {
+        pilotHasData = !!has;
+        buildMenu();
+        if (!pilotOn && !pilotHasData && window.location.hash === '#pilot') window.location.hash = '#dashboard';
     };
 
     function visiblePages() {
         // A temporary password must be changed before anything else.
         if (me.mustChangePassword) return PAGES.filter((p) => p.id === 'settings');
         return PAGES.filter((p) => p.roles.includes(me.role) && (!p.userTypes || p.userTypes.includes(me.userType))
-            && (p.id !== 'pilot' || pilotShown || pilotOn));
+            && (p.id !== 'pilot' || pilotOn || pilotHasData));
     }
-
-    // Called by Admin settings when the switch changes, so the menu follows at once.
-    window.setPilotShown = (on) => {
-        pilotShown = !!on;
-        buildMenu();
-        if (!pilotShown && !pilotOn && window.location.hash === '#pilot') window.location.hash = '#dashboard';
-    };
 
     // Sub-items (such as Closed days and Penalties under Reservations) open when their parent is open.
     const openParents = new Set();
@@ -501,12 +501,7 @@
         document.getElementById('menu-settings').hidden = me.mustChangePassword;
         buildMenu();
         if (me.role === 'SUPER_ADMIN') {
-            Api.get('/api/admin/settings').then((defs) => {
-                const d = defs.find((x) => x.key === 'pilot.show');
-                const v = d && d.value;
-                window.setPilotShown(v === true || v === 1 || v === '1' || v === 'true');
-            }).catch(() => {});
-            Api.get('/api/pilot/status').then((s) => window.setPilotOn(s.on)).catch(() => {});
+            Api.get('/api/pilot/status').then((s) => { pilotOn = !!s.on; pilotHasData = s.scans > 0; buildMenu(); }).catch(() => {});
         }
         showPage();
         content.focus();

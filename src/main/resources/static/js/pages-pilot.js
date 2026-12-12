@@ -11,9 +11,9 @@
         root.append(el('h1', {}, 'Pilot test'));
         root.append(el('p', { class: 'soft intro' },
             'For the deployment week. While the pilot is ON, the gate accepts every scan, registered or not, and records it here. '
-            + 'Reservations, penalties and the normal visit log are not used. The data stays until you delete it.'));
+            + 'Reservations, penalties and the normal visit log are not used. Switch the pilot on or off, or delete its data, in Admin settings > Pilot test.'));
 
-        const banner = el('div', { class: 'pilot-banner' });
+        const banner = el('p', { class: 'pilot-state' });
         const stats = el('div', { class: 'pilot-stats' });
         const filters = el('div', { class: 'pilot-filters' });
         const list = el('div');
@@ -24,8 +24,7 @@
         const to = el('input', { type: 'date', value: today, 'aria-label': 'To' });
         const show = el('button', { type: 'button', class: 'btn small' }, 'Show');
         const csv = el('button', { type: 'button', class: 'btn small quiet' }, 'Download CSV');
-        const wipe = el('button', { type: 'button', class: 'btn small danger' }, 'Delete all pilot data');
-        filters.append(el('label', {}, 'From ', from), el('label', {}, 'To ', to), show, csv, wipe);
+        filters.append(el('label', {}, 'From ', from), el('label', {}, 'To ', to), show, csv);
 
         let scans = [];
 
@@ -34,26 +33,9 @@
         }
 
         function drawBanner(status) {
-            banner.replaceChildren();
-            banner.append(el('p', {}, el('b', {}, status.on
+            banner.textContent = status.on
                 ? 'Pilot mode is ON. Every scan is let through and recorded.'
-                : 'Pilot mode is OFF. The gate works normally. Recorded data is kept until you delete it.')));
-            banner.append(el('button', {
-                type: 'button',
-                class: status.on ? 'btn small danger' : 'btn small',
-                onclick: () => change(status.on ? '/api/pilot/stop' : '/api/pilot/start')
-            }, status.on ? 'Turn pilot OFF' : 'Turn pilot ON'));
-        }
-
-        async function change(path) {
-            try {
-                const status = await Api.post(path);
-                window.setPilotOn && window.setPilotOn(status.on);
-                drawBanner(status);
-                await load();
-            } catch (err) {
-                banner.append(notice(err.message, 'error'));
-            }
+                : 'Pilot mode is OFF. The gate works normally. The recorded data below is kept until it is deleted in Admin settings.';
         }
 
         async function load() {
@@ -77,9 +59,7 @@
                         r.identifier,
                         r.registered ? 'Registered' : 'Not registered',
                         r.photo
-                            ? el('button', { type: 'button', class: 'btn small quiet', onclick: async () => {
-                                window.open(await Api.imageUrl('/api/manager/gate-photo/' + encodeURIComponent(r.photo)), '_blank');
-                            } }, 'Photo')
+                            ? el('button', { type: 'button', class: 'btn small quiet', onclick: () => window.GatePhoto.open('Scan photo', r.photo) }, 'Photo')
                             : 'None'
                     ]),
                     'No scans in this range.'));
@@ -101,26 +81,6 @@
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-        });
-
-        // Deleting is permanent, so the admin must type DELETE after reading what will be lost.
-        wipe.addEventListener('click', async () => {
-            let status;
-            try {
-                status = await Api.get('/api/pilot/status');
-            } catch (err) {
-                list.replaceChildren(notice(err.message, 'error'));
-                return;
-            }
-            const typed = window.prompt('WARNING: this permanently deletes ' + status.scans + ' pilot scan(s) and all their '
-                + 'photos. It cannot be undone. Download the CSV first if you need the records.\n\nType DELETE to confirm:');
-            if (typed !== 'DELETE') return;
-            try {
-                await Api.del('/api/pilot/scans');
-                await load();
-            } catch (err) {
-                list.replaceChildren(notice(err.message, 'error'));
-            }
         });
 
         Api.get('/api/pilot/status').then(async (status) => {

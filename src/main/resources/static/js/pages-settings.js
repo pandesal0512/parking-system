@@ -25,7 +25,7 @@
         'cards.auto-reserve-default': ['Reserve class days automatically', 'Whether new students start with automatic reservation on, once their registration card is approved. Each student can change their own.'],
         'penalty.no-show-ban-threshold': ['Reservation ban after', 'How many no-shows before a user can no longer reserve.', 'no-shows'],
         'penalty.overstay-suspension-days': ['Overstay suspension', 'Days a user cannot reserve or enter after an overstay.', 'days'],
-        'pilot.show': ['Show the Pilot test page', 'Shows the Pilot test page in the menu, even when the pilot is off, so its data can be viewed or deleted. Pilot mode itself is switched on and off on that page.'],
+        'pilot.on': ['Pilot mode', 'ON: the gate accepts every scan, registered or not, with no reservation, and records it on the Pilot test page. OFF: the gate works normally. Recorded data is kept until you delete it below.'],
         'cards.required': ['Students must upload a card', 'A student has to upload the registration card before registering a vehicle.'],
         'cards.max-mb': ['Largest file', 'PDF files only.', 'MB'],
         'gate.rfid-cooldown-minutes': ['RFID card cooldown', 'After a card is used for an entry or exit, the same card is ignored for this long. This stops a double tap.', 'minutes'],
@@ -194,8 +194,39 @@
         function isOn(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
 
         function pilotSection() {
-            return card('pilot', 'Pilot test page', 'Shows the Pilot test page in the menu. The pilot itself is switched on and off on that page.',
-                settingRow('pilot.show'));
+            const count = el('span', { class: 'soft' }, 'Checking the recorded pilot data...');
+            const wipe = el('button', { type: 'button', class: 'btn small danger' }, 'Delete all pilot data');
+            const message = el('div');
+            function showCount(n) {
+                count.textContent = n === 0 ? 'There is no recorded pilot data.' : n + ' pilot scan(s) and their photos are stored.';
+                wipe.disabled = n === 0;
+            }
+            Api.get('/api/pilot/status').then((s) => showCount(s.scans)).catch((err) => { count.textContent = err.message; wipe.disabled = true; });
+            // Deleting is permanent, so the admin must type DELETE after reading what will be lost.
+            wipe.addEventListener('click', async () => {
+                message.replaceChildren();
+                let status;
+                try {
+                    status = await Api.get('/api/pilot/status');
+                } catch (err) {
+                    message.replaceChildren(notice(err.message, 'error'));
+                    return;
+                }
+                const typed = window.prompt('WARNING: this permanently deletes ' + status.scans + ' pilot scan(s) and all their '
+                    + 'photos. It cannot be undone. Download the CSV on the Pilot test page first if you need the records.\n\nType DELETE to confirm:');
+                if (typed !== 'DELETE') return;
+                try {
+                    await Api.del('/api/pilot/scans');
+                    showCount(0);
+                    if (window.setPilotData) window.setPilotData(false);
+                    message.replaceChildren(notice('All pilot data was deleted.', 'success'));
+                } catch (err) {
+                    message.replaceChildren(notice(err.message, 'error'));
+                }
+            });
+            return card('pilot', 'Pilot test', 'For the deployment week. Switch it on to start, off to stop. Changes apply when you save.',
+                settingRow('pilot.on'),
+                el('div', { class: 'pilot-delete' }, el('p', {}, count), wipe, message));
         }
 
         function gateSection() {
@@ -322,7 +353,7 @@
                     }
                 }
                 if (Object.keys(values).length) await Api.put('/api/admin/settings', { values });
-                if ('pilot.show' in values && window.setPilotShown) window.setPilotShown(isOn(values['pilot.show']));
+                if ('pilot.on' in values && window.setPilotOn) window.setPilotOn(isOn(values['pilot.on']));
                 for (const c of changedCapacity()) {
                     await Api.put('/api/admin/capacity/' + c.area + '/' + c.vehicleType, { capacity: state.capValues[c.area + '/' + c.vehicleType] });
                 }

@@ -66,14 +66,14 @@
         const shown = photos.filter(([, name]) => name);
         if (!shown.length) return el('span', { class: 'soft' }, 'None');
         return el('div', { class: 'actions' }, shown.map(([title, name]) =>
-            el('button', { type: 'button', class: 'btn small quiet', onclick: () => openPhoto(title, name) }, title)));
+            el('button', { type: 'button', class: 'btn small quiet', onclick: (e) => openPhoto(title, name, () => e.target.remove()) }, title)));
     }
 
-    async function openPhoto(title, name, onDeleted) {
+    async function openPhoto(title, name, onDeleted, canDelete = true) {
         const close = el('button', { type: 'button', class: 'btn' }, 'Close');
         const slot = el('div', {}, loading());
         const frame = el('div', { class: 'photo-frame' }, slot);
-        const box = el('dialog', { class: 'notes-dialog', 'aria-label': title },
+        const box = el('dialog', { class: 'notes-dialog photo-dialog', 'aria-label': title },
             el('h2', {}, title), frame, el('div', { class: 'notes-actions' }, close));
         let url = null;
         const release = () => { if (url) URL.revokeObjectURL(url); };
@@ -85,8 +85,14 @@
         box.showModal();
         try {
             url = await Api.imageUrl('/api/manager/gate-photo/' + encodeURIComponent(name));
-            slot.replaceChildren(el('img', { src: url, alt: title, style: 'max-width:100%;height:auto;display:block' }));
-            if (viewer && viewer.role === 'SUPER_ADMIN') {
+            // A click on the picture zooms it in (and out again); the frame scrolls while it is zoomed.
+            const picture = el('img', { src: url, alt: title, title: 'Click to enlarge' });
+            picture.addEventListener('click', () => {
+                const zoomed = frame.classList.toggle('zoomed');
+                picture.title = zoomed ? 'Click to shrink' : 'Click to enlarge';
+            });
+            slot.replaceChildren(picture);
+            if (canDelete && viewer && viewer.role === 'SUPER_ADMIN') {
                 const trash = el('button', { type: 'button', class: 'photo-trash', title: 'Delete this photo', 'aria-label': 'Delete this photo' }, trashIcon());
                 trash.addEventListener('click', async () => {
                     if (!window.confirm('Delete this photo? The visit record stays, but the picture is gone for good.')) return;
@@ -105,6 +111,9 @@
             slot.replaceChildren(notice(err.message, 'error'));
         }
     }
+
+    /* The Pilot test page opens the same pop-up (its photos are deleted all at once from Admin settings, so no trash button). */
+    window.GatePhoto = { open: (title, name) => openPhoto(title, name, null, false) };
 
     function trashIcon() {
         const ns = 'http://www.w3.org/2000/svg';
