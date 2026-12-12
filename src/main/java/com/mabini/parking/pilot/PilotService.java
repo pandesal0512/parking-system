@@ -8,6 +8,7 @@ import com.mabini.parking.pilot.dto.PilotDtos;
 import com.mabini.parking.settings.RuntimeSettings;
 import com.mabini.parking.settings.SettingsService;
 import com.mabini.parking.vehicle.VehicleRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,8 +21,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The pilot test: while it is on (and before its end date) the gate accepts every scan, registered or not,
- * and only records it here. Reservations, penalties and the normal visit log are not used.
+ * The pilot test: while it is on, the gate accepts every scan, registered or not,
+ * and records it only in the pilot log.
  */
 @Service
 public class PilotService {
@@ -45,23 +46,35 @@ public class PilotService {
         this.clock = clock;
     }
 
-    /** The pilot is on or off; there is no end date. The data stays until it is deleted by hand. */
     public boolean isActive() {
         return runtime.pilotOn();
     }
 
-    /** Called by the gate for every scan while the pilot is active. Always lets the scan through. */
+    /** RFID direction is inferred from that card's most recent pilot scan: IN, then OUT, then IN. */
     @Transactional
     public GateResult record(String plate, String tag, Direction direction, String photoBase64, LocalDateTime now) {
-        boolean registered = (!plate.isEmpty() && vehicles.findByIdentifier(plate).isPresent())
-                || (!tag.isEmpty() && vehicles.findByRfidTag(tag).isPresent());
-        boolean byCard = plate.isEmpty();
-        String identifier = byCard ? tag : plate;
+        boolean byCard = plate == null || plate.isBlank();
+        String identifier = byCard ? (tag == null ? "" : tag.trim()) : plate.trim();
+
+        var vehicle = byCard ? vehicles.findByRfidTag(identifier).orElse(null)
+                : vehicles.findByIdentifier(identifier).orElse(null);
+        boolean registered = vehicle != null;
+
+        Direction actualDirection = direction;
+        if (byCard && actualDirection == null) {
+            var previous = scans.latestForIdentifier(identifier, PageRequest.of(0, 1));
+            actualDirection = previous.isEmpty() || !"IN".equals(previous.get(0).getDirection())
+                    ? Direction.IN : Direction.OUT;
+        }
+        // Keep a safe default for any caller that does not provide a direction.
+        if (actualDirection == null) actualDirection = Direction.IN;
+
         String file = snapshots.save(photoBase64);
-        scans.save(new PilotScan(now, direction == null ? "AUTO" : direction.name(),
-                byCard ? "RFID" : "CAMERA", identifier, registered, file));
+        scans.save(new PilotScan(now, actualDirection.name(), byCard ? "RFID" : "CAMERA",
+                identifier, registered, file));
+
         return new GateResult(true, "PILOT", "Pilot test: recorded" + (registered ? "" : " (not registered)"),
-                direction, identifier, null, null);
+                actualDirection, identifier, null, null);
     }
 
     @Transactional
@@ -86,7 +99,6 @@ public class PilotService {
         return scans.between(from.atStartOfDay(), to.plusDays(1).atStartOfDay());
     }
 
-    /** The counts for the dashboard. Entries and exits count only scans where the direction was set. */
     public PilotDtos.Summary summary(List<PilotScan> list) {
         long entries = 0, exits = 0, registered = 0, byCamera = 0, byRfid = 0;
         Set<String> different = new HashSet<>();
@@ -102,7 +114,6 @@ public class PilotService {
                 byCamera, byRfid, different.size());
     }
 
-    /** Deletes every pilot scan and its photo. Used once, after the test week. */
     @Transactional
     public int deleteAll(Long actorId) {
         List<String> photos = scans.allPhotos();

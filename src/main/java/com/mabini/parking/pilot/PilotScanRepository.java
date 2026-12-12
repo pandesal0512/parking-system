@@ -1,5 +1,6 @@
 package com.mabini.parking.pilot;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,6 +13,9 @@ public interface PilotScanRepository extends JpaRepository<PilotScan, Long> {
 
     @Query("select p from PilotScan p where p.scannedAt >= :from and p.scannedAt < :to order by p.scannedAt desc")
     List<PilotScan> between(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("select p from PilotScan p where p.identifier = :identifier order by p.scannedAt desc, p.id desc")
+    List<PilotScan> latestForIdentifier(@Param("identifier") String identifier, Pageable pageable);
 
     @Query("select p.photo from PilotScan p where p.photo is not null")
     List<String> allPhotos();

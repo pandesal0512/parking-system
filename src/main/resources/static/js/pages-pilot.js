@@ -1,5 +1,9 @@
 /* The Pilot test page (super admin): its own dashboard and its own scans, separate from the real Dashboard. */
 (function () {
+    'use strict';
+
+    const { el, notice, table } = UI;
+    const Pages = (window.Pages = window.Pages || {});
     const pad = (n) => String(n).padStart(2, '0');
     const isoDay = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 
