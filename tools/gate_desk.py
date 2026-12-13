@@ -156,10 +156,10 @@ def main():
         paused_until[lane] = time.time() + PAUSE_AFTER_ANSWER
 
     def send_tag(tag):
-        # One photo with both lanes side by side: the server decides in or out, so the picture shows both gates.
+        # One photo with both lanes side by side: the server decides in or out, so the picture shows both gates (the server then keeps only the lane it chose).
         both = [small(f) if f is not None else np.zeros((PHOTO_H, PHOTO_W, 3), np.uint8) for f in (frames[IN], frames[OUT])]
         photo = jpeg_base64(np.hstack(both))
-        ans = ask_backend(args.backend, key, build_gate_payload(device[IN], None, "", tag, photo))
+        ans = ask_backend(args.backend, key, build_gate_payload(device[IN], None, "", tag, photo, "BOTH"))
         lane = ans.get("direction") if ans.get("direction") in (IN, OUT) else picked
         show(lane, ans, ans.get("identifier") or tag)
         paused_until[lane] = time.time() + PAUSE_AFTER_ANSWER

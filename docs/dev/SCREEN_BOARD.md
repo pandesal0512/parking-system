@@ -22,7 +22,7 @@ works without it.
 1. Fill in `WIFI_SSID`, `WIFI_PASS`, `BACKEND_URL`, `DEVICE_KEY` at the top of the sketch (your own router, not the school Wi-Fi).
 2. Flash it. The screen and the Serial Monitor (115200) show the board's address.
 3. In the router, reserve that address for the board (DHCP reservation, "same IP"), so it never changes.
-4. Put the address in `deploy\run-gate.bat` as `DISPLAY_URL` (for example `http://192.168.0.160`).
+4. Put the address in `deploy\run-gate-desk.bat` as `DISPLAY_URL` (for example `http://192.168.0.160`).
 5. Start the gate desk. The first message sent is the hint for the picked lane.
 
 ## What the screen shows

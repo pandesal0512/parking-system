@@ -48,7 +48,11 @@ class RfidGateTest {
         if (bearer != null) b.header("Authorization", "Bearer " + bearer);
         if (deviceKey != null) b.header("X-Device-Key", deviceKey);
         if (json != null) b.contentType(MediaType.APPLICATION_JSON).content(json);
-        return mvc.perform(b);
+        return mvc.perform(b).andDo(r -> {   // TEMPORARY DEBUG: shows what the gate answered
+            if (r.getRequest().getRequestURI().contains("/api/device/gate") && !r.getResponse().getContentAsString().contains("\"allowed\"")) {
+                System.out.println("DEBUG-GATE " + r.getResponse().getStatus() + " " + r.getResponse().getContentAsString());
+            }
+        });
     }
 
     private String token(String username) throws Exception {

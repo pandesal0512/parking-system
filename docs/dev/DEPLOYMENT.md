@@ -39,7 +39,7 @@ Write these down once and keep the paper somewhere safe. The steps below refer t
 
 ### 2.1 Install
 1. **Java 21** (a Java runtime is enough). Check with `java -version` in a Command Prompt. It should show version 21.
-2. **MySQL 8.0** Community Server. Installation and the database user are in `docs/DATABASE_SETUP.md`. Create the database `parking_db` and the user `parking_app` with the password `DB_PASSWORD`.
+2. **MySQL 8.0** Community Server. Installation and the database user are in `docs/dev/DATABASE_SETUP.md`. Create the database `parking_db` and the user `parking_app` with the password `DB_PASSWORD`.
 
 ### 2.2 Copy the files
 Copy the project's `deploy` folder to the server computer, for example `C:\parking\deploy`. Then copy the jar, `parking-system-0.1.0.jar`, into the same folder. The jar is built once on a developer's computer with `mvn clean package -DskipTests` (see the README).
@@ -77,14 +77,14 @@ The gate computer runs the gate desk: it reads the plate from the camera and, wh
 
 ### 3.1 Install
 1. **Python 3.12.** Install from python.org, tick "Add python.exe to PATH". Check with `py -3.12 --version`.
-2. The OCR package (EasyOCR): follow `docs/PYTHON_SETUP.md`. Note the path of the Python you installed; this is your `PYTHON` value.
-3. Plug in the camera (or start the phone's camera app) and the USB RFID reader.
+2. The OCR package (EasyOCR): follow `docs/dev/PYTHON_SETUP.md`. Note the path of the Python you installed; this is your `PYTHON` value.
+3. Plug in the two USB cameras (one per lane, each in its own USB port) and the USB RFID reader.
 
 ### 3.2 Copy the files
-Copy the whole project folder to the gate computer (or at least the `tools` and `deploy` folders). The gate script is `tools\plate_gate.py`.
+Copy the whole project folder to the gate computer (or at least the `tools` and `deploy` folders). The gate program is `tools\gate_desk.py`.
 
 ### 3.3 Set the gate's values
-Open `deploy\run-gate.bat` in Notepad and set:
+Open `deploy\run-gate-desk.bat` in Notepad and set:
 
 | Line | Set it to |
 |---|---|
@@ -93,11 +93,11 @@ Open `deploy\run-gate.bat` in Notepad and set:
 | `PYTHON` | your `PYTHON` value, for example `py -3.12` |
 | `CAMERA_IN`, `CAMERA_OUT` | the camera numbers of the IN and OUT lane. Find them with `py -3.12 tools\gate_desk.py --list-cameras` (0 is usually the laptop's own camera) |
 
-The gate window needs OpenCV (`cv2`) and EasyOCR, see `docs/PYTHON_SETUP.md`. Keep the window in front: the RFID reader types into it, and the keys 1/2 (pick the IN or OUT lane), M (switch that lane CAMERA/RFID) and Q (quit) only work there.
+The gate window needs OpenCV (`cv2`) and EasyOCR, see `docs/dev/PYTHON_SETUP.md`. Keep the window in front: the RFID reader types into it, and the keys 1/2 (pick the IN or OUT lane), M (switch that lane CAMERA/RFID) and Q (quit) only work there.
 
 ### 3.4 Start
 1. Start the server first (section 2.5).
-2. Double-click `run-gate.bat`. One window opens with the IN camera on the left and the OUT camera on the right. The first start downloads the OCR models, which can take several minutes.
+2. Double-click `run-gate-desk.bat`. One window opens with the IN camera on the left and the OUT camera on the right. The first start downloads the OCR models, which can take several minutes.
 
 ---
 
@@ -109,7 +109,7 @@ Plug the USB RFID reader into the gate computer. It needs no driver: it types th
 
 ## 5. RFID tags
 
-Each vehicle needs a tag. The super admin types the tag number into the vehicle in the web app (People page, open the person, Vehicle tab). Click the tag field and tap the card on the reader: the number types itself in. The saved number must be exactly what the reader types. One of the two (plate or card) is enough for an entry. See `docs/HARDWARE.md`, section 2.
+Each vehicle needs a tag. The super admin types the tag number into the vehicle in the web app (People page, open the person, Vehicle tab). Click the tag field and tap the card on the reader: the number types itself in. The saved number must be exactly what the reader types. One of the two (plate or card) is enough for an entry. See `docs/dev/HARDWARE.md`, section 2.
 
 ---
 
@@ -131,7 +131,7 @@ A device outside the school's Wi-Fi cannot reach the server, which is intended.
 
 ## 7. Encryption and security on each device
 
-Each computer that holds the system's data needs its own protection. Follow `docs/security-and-privacy.md`.
+Each computer that holds the system's data needs its own protection. Follow `docs/dev/security-and-privacy.md`.
 
 | Device | Holds personal data? | What to do |
 |---|---|---|
@@ -149,7 +149,7 @@ If `SERVER_ADDRESS` changes, update each of these:
 
 | File | Setting |
 |---|---|
-| `deploy\run-gate.bat` on the gate computer | `SERVER` |
+| `deploy\run-gate-desk.bat` on the gate computer | `SERVER` |
 | Any bookmarks or saved links on staff devices | The address they open |
 
 If the server computer's address changes often, set a fixed address for it in the router's settings (DHCP reservation). That avoids most of these updates.
@@ -160,7 +160,7 @@ If the server computer's address changes often, set a fixed address for it in th
 
 1. Turn on the server computer. Start MySQL if it isn't running as a service.
 2. Start `run-server.bat` on the server computer.
-3. Start `run-gate.bat` on the gate computer. Wait for `Ready`.
+3. Start `run-gate-desk.bat` on the gate computer. Wait for `Ready`.
 4. Check the Gate page: the gate desk shows **Online** after its first read.
 
 ---
@@ -184,7 +184,16 @@ Do these once after setup, and again after any change.
 |---|---|---|
 | A staff device can't open the site | Firewall or wrong address | Check the address with `ipconfig`. Allow port 8080 on Private networks (section 2.4). |
 | Gate requests are refused (403) | `DEVICE_KEY` differs between the server and the gate computer | Make them the same, in both launchers. |
-| The window says "Backend not reachable" | The server isn't running, or `SERVER` is wrong | Check `SERVER` in `run-gate.bat` and that `run-server.bat` is running. |
+| The window says "Backend not reachable" | The server isn't running, or `SERVER` is wrong | Check `SERVER` in `run-gate-desk.bat` and that `run-server.bat` is running. |
 | The card number does nothing | The gate window is not in front, or the mode is CAMERA | Click the window, press 1 or 2 and then M until the lane says RFID. |
-| "Access denied" for the database | `DB_PASSWORD` differs from the MySQL user's password | Set the password again with `ALTER USER` (see `docs/DATABASE_SETUP.md`). |
+| "Access denied" for the database | `DB_PASSWORD` differs from the MySQL user's password | Set the password again with `ALTER USER` (see `docs/dev/DATABASE_SETUP.md`). |
 | The address changed and nothing works | An old address is still in a file | Update every place in section 8. |
+
+---
+
+## 12. After the system is running: backups and who to ask
+
+- **Backups.** The super admin downloads a backup at the end of each day in **Admin settings > Backup and restore** and copies it to a USB stick. The server also saves one every night at 3:30 in the `backups` folder (the last 7 are kept). A restore replaces everything and asks for confirmation. See `docs/users/BACKUP.md`.
+- **Keep `backups` and `uploads` out of Git and off any shared folder.** They hold people's names, plates, photos and registration cards.
+- **Forgotten super admin password, gate offline, moving to a new computer:** see `docs/users/ADMIN_GUIDE.md`. It is written for the people who run the system day to day.
+- **Launchers.** `run-gate-desk.bat` is the real gate program (two USB cameras, RFID backup, optional Wi-Fi screen). `run-gate.bat` is only the one-camera test tool.

@@ -178,6 +178,11 @@ class DisplayLinkFormat(unittest.TestCase):
         self.assertEqual(line, "RFID|IN|Tap / the card|OPEN 0000077727|1\n")
         self.assertEqual(line.count("|"), 4)
 
+    def test_photo_layout_only_sent_with_a_photo(self):
+        body = build_gate_payload("d1", None, "", "04A3", "QUJD", "BOTH")
+        self.assertEqual(body["photoLayout"], "BOTH")
+        self.assertNotIn("photoLayout", build_gate_payload("d1", None, "", "04A3", None, "BOTH"))
+
     def test_refused_answer_sends_zero(self):
         from plate_logic import DisplayLink
         self.assertTrue(DisplayLink.format_line("CAMERA", "OUT", "x", "KEEP CLOSED", False).endswith("|0\n"))

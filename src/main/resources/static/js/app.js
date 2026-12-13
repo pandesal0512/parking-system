@@ -70,7 +70,7 @@
         { id: 'people', label: 'All people', group: 'People', icon: 'user', roles: ['SUPER_ADMIN'], render: Pages.people, wide: true },
         { id: 'audit', label: 'Audit log', group: 'People', icon: 'eye', roles: ['SUPER_ADMIN'], render: Pages.auditLog, wide: true },
         { id: 'admin-settings', label: 'Admin settings', group: 'System', icon: 'building', roles: ['SUPER_ADMIN'], render: Pages.adminSettings, wide: true },
-        { id: 'pilot', label: 'Pilot test', group: 'System', icon: 'list', roles: ['SUPER_ADMIN'], render: Pages.pilot, wide: true },
+        { id: 'pilot', label: 'Field test', group: 'System', icon: 'list', roles: ['SUPER_ADMIN'], render: Pages.pilot, wide: true },
         { id: 'registration', label: 'My registration', group: 'My account', icon: 'card', roles: ['USER'], render: Pages.vehicle },
         { id: 'reservations', label: 'Reservations', group: 'My account', icon: 'calendar', roles: ['USER'], render: Pages.reservations, wide: true },
         { id: 'logbook', label: 'Log book', group: 'My account', icon: 'list', roles: ['USER'], render: Pages.logbook, wide: true },

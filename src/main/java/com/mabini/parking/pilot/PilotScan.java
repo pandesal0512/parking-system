@@ -57,4 +57,10 @@ public class PilotScan {
     public String getIdentifier() { return identifier; }
     public boolean isRegistered() { return registered; }
     public String getPhoto() { return photo; }
+
+    /** A wrong read fixed by hand. */
+    public void correct(String identifier, boolean registered) {
+        this.identifier = identifier;
+        this.registered = registered;
+    }
 }

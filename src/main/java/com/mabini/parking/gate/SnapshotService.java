@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,6 +52,37 @@ public class SnapshotService {
         } catch (IllegalArgumentException | IOException e) {
             log.warn("Gate photo ignored: {}", e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * A card tap sends one picture with both lanes side by side (IN on the left, OUT on the right) because the
+     * direction is only known after the server looks the card up. Once it is known, keep only that lane's half.
+     * Any problem leaves the original file as it was.
+     */
+    public void keepLane(String name, com.mabini.parking.common.enums.Direction direction) {
+        if (name == null || direction == null || !NAME.matcher(name).matches()) {
+            return;
+        }
+        try {
+            Path path = dir.resolve(name).normalize();
+            if (!path.startsWith(dir) || !Files.isRegularFile(path)) {
+                return;
+            }
+            BufferedImage image = ImageIO.read(path.toFile());
+            if (image == null || image.getWidth() < 2) {
+                return;
+            }
+            int half = image.getWidth() / 2;
+            BufferedImage lane = image.getSubimage(direction == com.mabini.parking.common.enums.Direction.IN ? 0 : half, 0, half, image.getHeight());
+            BufferedImage rgb = new BufferedImage(half, image.getHeight(), BufferedImage.TYPE_INT_RGB);
+            rgb.getGraphics().drawImage(lane, 0, 0, null);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            if (ImageIO.write(rgb, "jpg", out)) {
+                Files.write(path, out.toByteArray());
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Gate photo not cropped: {}", e.getMessage());
         }
     }
 

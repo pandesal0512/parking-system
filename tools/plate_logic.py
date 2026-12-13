@@ -70,11 +70,12 @@ def normalize_tag(text):
     return None
 
 
-def build_gate_payload(device_id, direction, plate, tag, photo=None):
+def build_gate_payload(device_id, direction, plate, tag, photo=None, photo_layout=None):
     """
     The body for POST /api/device/gate. The plate, the tag and the photo are left out when there are none.
     direction None = the backend decides IN or OUT (used for an RFID card: inside means out, outside means in).
     photo is a JPEG as base64 text.
+    photo_layout "BOTH" = the photo has the IN lane on the left and the OUT lane on the right; the server keeps one half.
     """
     payload = {"deviceId": device_id}
     if direction:
@@ -85,6 +86,8 @@ def build_gate_payload(device_id, direction, plate, tag, photo=None):
         payload["rfidTag"] = tag
     if photo:
         payload["photo"] = photo
+        if photo_layout:
+            payload["photoLayout"] = photo_layout
     return payload
 
 

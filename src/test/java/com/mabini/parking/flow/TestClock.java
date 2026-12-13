@@ -17,6 +17,11 @@ public class TestClock extends Clock {
         offset = offset.plusMinutes(minutes);
     }
 
+    /** Back to the real time. Tests that move the clock call this when they finish. */
+    public void reset() {
+        offset = Duration.ZERO;
+    }
+
     @Override
     public ZoneId getZone() {
         return base.getZone();

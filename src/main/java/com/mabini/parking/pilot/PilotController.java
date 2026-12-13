@@ -66,6 +66,32 @@ public class PilotController {
         return pilot.between(from(from), to(to)).stream().limit(2000).map(PilotDtos.Row::from).toList();
     }
 
+    /** Every scan of the range as a CSV file (the table on the page is limited to 2000 rows, this is not). */
+    @GetMapping("/export.csv")
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    public org.springframework.http.ResponseEntity<byte[]> export(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        LocalDate start = from(from);
+        LocalDate end = to(to);
+        byte[] body = ("\uFEFF" + pilot.csv(start, end)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"field-test-scans-" + start + "-to-" + end + ".csv\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(body);
+    }
+
+    /** Fix a wrong plate (or card number) on one scan. */
+    @org.springframework.web.bind.annotation.PutMapping("/scans/{id}")
+    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    public PilotDtos.Row correct(@org.springframework.web.bind.annotation.PathVariable Long id,
+                                 @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+                                 PilotDtos.CorrectRequest request,
+                                 @org.springframework.security.core.annotation.AuthenticationPrincipal
+                                 com.mabini.parking.auth.AuthUser user) {
+        return pilot.correct(id, request.identifier(), user.id());
+    }
+
     @DeleteMapping("/scans")
     @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
     public java.util.Map<String, Integer> deleteAll(

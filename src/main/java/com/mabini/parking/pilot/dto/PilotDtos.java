@@ -10,6 +10,12 @@ public final class PilotDtos {
     private PilotDtos() {
     }
 
+    public record CorrectRequest(
+            @jakarta.validation.constraints.NotBlank(message = "Enter the plate or card number.")
+            @jakarta.validation.constraints.Size(max = 40, message = "That is too long.")
+            String identifier) {
+    }
+
     public record Status(boolean on, long scans) {
     }
 

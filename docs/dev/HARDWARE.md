@@ -23,11 +23,10 @@ The manual **Gate** page in the web app stays as the fallback. It uses exactly t
 
 **Cameras.** Plug each camera into its **own USB port on the laptop** (not through a hub, cables 5 m or shorter). Run
 `py -3.12 tools\gate_desk.py --list-cameras` to see the camera numbers (0 is usually the laptop's own camera), then put the
-numbers in `CAMERA_IN` and `CAMERA_OUT` in `deploy\run-gate.bat`. Each camera runs at 640x480, which is enough for a plate close up.
+numbers in `CAMERA_IN` and `CAMERA_OUT` in `deploy\run-gate-desk.bat`. Each camera runs at 640x480, which is enough for a plate close up.
 
 **Photos.** Every send carries a photo so that Gate activity has a picture for each entry, exit and refusal. A plate read
-saves that lane's picture. A card tap saves both cameras side by side (the server decides in or out, so the picture shows
-both gates). Photos are only visible to the parking manager and the super admin (Gate activity > Photos), and are deleted
+saves that lane's picture. A card tap is sent with both cameras side by side (the desk cannot know the lane before the server decides); the server then keeps only the IN or OUT half. A card that is refused before a direction is known (for example an unknown card) keeps both halves. Photos are only visible to the parking manager and the super admin (Gate activity > Photos), and are deleted
 with the visit by the retention cleanup.
 
 **Card in and out.** A card does not need a direction: a card that is outside enters, a card that is inside leaves. The same
@@ -41,7 +40,7 @@ out again. The plate cooldown is separate (the same plate is not re-sent within 
 |---|---|
 | **IN camera and OUT camera** (USB) | Show the plates of the two lanes to the gate desk program. |
 | **USB RFID reader** | Works like a keyboard. When a card is tapped it beeps and types the card number, then Enter. |
-| **Gate desk** (`tools/gate_desk.py`, started by `deploy\run-gate.bat`) | A lane in CAMERA mode reads the plate (EasyOCR) and sends it with the lane's direction. A lane in RFID mode accepts the card number typed by the reader and sends it as the tag with no direction. Keys: **1 / 2** pick the lane, **M** switches the picked lane CAMERA/RFID, **Q** quits. The window must be in front for the reader's typing and the keys to work. |
+| **Gate desk** (`tools/gate_desk.py`, started by `deploy\run-gate-desk.bat`) | A lane in CAMERA mode reads the plate (EasyOCR) and sends it with the lane's direction. A lane in RFID mode accepts the card number typed by the reader and sends it as the tag with no direction. Keys: **1 / 2** pick the lane, **M** switches the picked lane CAMERA/RFID, **Q** quits. The window must be in front for the reader's typing and the keys to work. |
 | **Backend** | Makes the decision, writes the log, shows the device as Online on the Gate page. |
 
 The backend does not care how the plate text was obtained, it just needs the text or the tag number. Spaces, dashes and
@@ -80,12 +79,12 @@ can still enter by its plate.
    Without a key the hardware endpoints are **off** (they answer 403).
 2. **Same network.** The server computer running the backend and the gate laptop must be on the same Wi-Fi
    (a phone hotspot works). Find the server's address with Windows `ipconfig` (IPv4 Address, for example
-   `192.168.0.151`). This is the `SERVER` value in `deploy\run-gate.bat`, **not** `localhost`.
+   `192.168.0.151`). This is the `SERVER` value in `deploy\run-gate-desk.bat`, **not** `localhost`.
 3. **Firewall.** Windows asks to allow Java on the server computer on private networks the first time. Allow it.
 4. **Test without hardware** using the scripts in this project:
    - The backend alone: `python tools/fake_gate.py --url http://localhost:8080 --key your-long-random-key`
      then type `ABC1234 04A3B2C1` (a plate and a tag). It prints `OPEN THE BARRIER` or `KEEP IT CLOSED` with the reason.
-   - The whole gate desk: start `deploy\run-gate.bat` on the gate laptop (it sets `DEVICE_API_KEY` and runs `tools\gate_desk.py`).
+   - The whole gate desk: start `deploy\run-gate-desk.bat` on the gate laptop (it sets `DEVICE_API_KEY` and runs `tools\gate_desk.py`).
    The dashboard shows the device as **Online** under "Gate hardware".
 
 ## 4. The API
@@ -104,6 +103,7 @@ The key opens **only** `/api/device/**`, nothing else in the system.
 - `rfidTag`: the tag number in hex. Optional. At least one of `identifier` and `rfidTag` is required.
 - `direction`: `IN` for the entrance device, `OUT` for the exit device. Optional: when it is left out (a card tap) the server decides, using the vehicle's last visit, and applies the RFID cooldown (reason `COOLDOWN`).
 - `photo`: optional JPEG as base64, up to about 400 KB. Anything that is not a JPEG is ignored (the gate still answers).
+- `photoLayout`: optional. `"BOTH"` says the photo holds the IN lane on the left and the OUT lane on the right (what `gate_desk.py` sends for a card tap). The server keeps only the half of the lane it decided on. Leave it out for a normal photo.
 
 Answer (HTTP 200 whether allowed or refused):
 

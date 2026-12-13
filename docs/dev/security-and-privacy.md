@@ -53,18 +53,18 @@ Passwords are never stored in readable form. Each password is kept as a one-way 
 - [ ] HTTPS planned with a self-signed certificate for the local network. The gate computer's connection is handled separately, since the gate desk uses plain HTTP.
 - [ ] Demo data and demo time turned off for real use (`DEMO_SEED_DATA` and `DEMO_TIME_CONTROL` set to false or removed).
 - [ ] Strong, unique values set for `JWT_SECRET`, `DEVICE_API_KEY`, the database password, and the first super admin password. The first super admin password is shown once in the server console when the account is created, so copy it then and change it on first sign-in.
-- [ ] `run-server.bat` and `run-gate.bat` kept private, since they contain passwords and keys. They must not be shared, photographed, or stored in Git.
-- [ ] Project folder and database backups kept out of Git. The `uploads` folder is listed in `.gitignore`.
+- [ ] `run-server.bat` and `run-gate-desk.bat` kept private, since they contain passwords and keys. They must not be shared, photographed, or stored in Git.
+- [ ] Project folder and database backups kept out of Git. The `uploads` and `backups` folders are listed in `.gitignore`.
 
 ---
 
 ## 4. Known gaps and risks
 
-1. **HTTPS is not on yet.** Until it is set up, passwords and tokens travel unencrypted on the local network (see the HTTPS steps in `docs/DEPLOYMENT.md`).
+1. **HTTPS is not on yet.** Until it is set up, passwords and tokens travel unencrypted on the local network (see the HTTPS steps in `docs/dev/DEPLOYMENT.md`).
 2. **Data is not encrypted on the disk** until BitLocker or VeraCrypt is turned on for each machine that stores data.
-3. **Backups contain all personal data.** They must be encrypted and stored in a secure place.
+3. **Backups contain all personal data.** The in-app backup (Admin settings > Backup and restore, super admin only) and the nightly copies in the `backups` folder are plain zip files with every table and all photos. They are not encrypted. Keep the `backups` folder on the encrypted drive, out of Git, and keep copies on a locked USB stick. Downloads, restores and the nightly job are recorded (`BACKUP_CREATED`, `BACKUP_RESTORED`); a restore replaces everything, so the audit log afterwards is the one from the backup plus the restore entry.
 4. **No second sign-in step yet.** Two-step sign-in (an authenticator app code) is not built. It is the next recommended change for the super admin and parking manager accounts. The password rule does not check passwords against lists of leaked passwords; only a short list of common ones is refused.
-5. **The gate computer talks to the server over plain HTTP, and its device key is in `deploy\run-gate.bat`.** Encrypting the connection needs HTTPS on the server and a self-signed certificate. Until then: keep both computers on the school's private Wi-Fi, keep `run-gate.bat` private, give the device key only to the parking staff, and change it if the gate computer is lost.
+5. **The gate computer talks to the server over plain HTTP, and its device key is in `deploy\run-gate-desk.bat`.** Encrypting the connection needs HTTPS on the server and a self-signed certificate. Until then: keep both computers on the school's private Wi-Fi, keep `run-gate-desk.bat` private, give the device key only to the parking staff, and change it if the gate computer is lost.
 6. **Retention decisions need the school's approval.** Visit logs and denied gate attempts are deleted after `LOG_RETENTION_DAYS` days (default 30). Registration cards and penalty records are kept until someone deletes them. Suggested values for the school to approve:
 
    | Record | Default | Allowed range | Counted from |
@@ -96,7 +96,7 @@ Passwords are never stored in readable form. Each password is kept as a one-way 
 - Remove access to the server computer for anyone who no longer needs it.
 
 **Device key**
-- Change `DEVICE_API_KEY` if the gate laptop or board is lost, given to someone else, or shown to anyone outside the parking staff. Update it in `run-server.bat`, `run-gate.bat`, and the board sketch together.
+- Change `DEVICE_API_KEY` if the gate laptop or board is lost, given to someone else, or shown to anyone outside the parking staff. Update it in `run-server.bat`, `run-gate-desk.bat`, and the board sketch together.
 
 **Keeping software up to date**
 - Each month: check for Dependabot pull requests on GitHub, run `mvn test`, and merge the ones that pass.

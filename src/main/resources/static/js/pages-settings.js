@@ -10,7 +10,7 @@
 (function () {
     'use strict';
 
-    const { el, notice, badge, loading, label } = UI;
+    const { el, notice, badge, loading, label, table } = UI;
     const Pages = (window.Pages = window.Pages || {});
 
     const GROUP_NAME = { capacity: 'Parking capacity', reservations: 'Reservations', penalties: 'Penalties', gate: 'Gate and devices', cards: 'Registration cards', retention: 'Data retention' };
@@ -25,7 +25,7 @@
         'cards.auto-reserve-default': ['Reserve class days automatically', 'Whether new students start with automatic reservation on, once their registration card is approved. Each student can change their own.'],
         'penalty.no-show-ban-threshold': ['Reservation ban after', 'How many no-shows before a user can no longer reserve.', 'no-shows'],
         'penalty.overstay-suspension-days': ['Overstay suspension', 'Days a user cannot reserve or enter after an overstay.', 'days'],
-        'pilot.on': ['Pilot mode', 'ON: the gate accepts every scan, registered or not, with no reservation, and records it on the Pilot test page. OFF: the gate works normally. Recorded data is kept until you delete it below.'],
+        'pilot.on': ['Field test mode', 'ON: the gate accepts every scan, registered or not, with no reservation, and records it on the Field test page. OFF: the gate works normally. Recorded data is kept until you delete it below.'],
         'cards.required': ['Students must upload a card', 'A student has to upload the registration card before registering a vehicle.'],
         'cards.max-mb': ['Largest file', 'PDF files only.', 'MB'],
         'gate.rfid-cooldown-minutes': ['RFID card cooldown', 'After a card is used for an entry or exit, the same card is ignored for this long. This stops a double tap.', 'minutes'],
@@ -194,11 +194,11 @@
         function isOn(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
 
         function pilotSection() {
-            const count = el('span', { class: 'soft' }, 'Checking the recorded pilot data...');
-            const wipe = el('button', { type: 'button', class: 'btn small danger' }, 'Delete all pilot data');
+            const count = el('span', { class: 'soft' }, 'Checking the recorded field test data...');
+            const wipe = el('button', { type: 'button', class: 'btn small danger' }, 'Delete all field test data');
             const message = el('div');
             function showCount(n) {
-                count.textContent = n === 0 ? 'There is no recorded pilot data.' : n + ' pilot scan(s) and their photos are stored.';
+                count.textContent = n === 0 ? 'There is no recorded field test data.' : n + ' field test scan(s) and their photos are stored.';
                 wipe.disabled = n === 0;
             }
             Api.get('/api/pilot/status').then((s) => showCount(s.scans)).catch((err) => { count.textContent = err.message; wipe.disabled = true; });
@@ -212,21 +212,150 @@
                     message.replaceChildren(notice(err.message, 'error'));
                     return;
                 }
-                const typed = window.prompt('WARNING: this permanently deletes ' + status.scans + ' pilot scan(s) and all their '
-                    + 'photos. It cannot be undone. Download the CSV on the Pilot test page first if you need the records.\n\nType DELETE to confirm:');
+                const typed = window.prompt('WARNING: this permanently deletes ' + status.scans + ' field test scan(s) and all their '
+                    + 'photos. It cannot be undone. Download the CSV on the Field test page first if you need the records.\n\nType DELETE to confirm:');
                 if (typed !== 'DELETE') return;
                 try {
                     await Api.del('/api/pilot/scans');
                     showCount(0);
                     if (window.setPilotData) window.setPilotData(false);
-                    message.replaceChildren(notice('All pilot data was deleted.', 'success'));
+                    message.replaceChildren(notice('All field test data was deleted.', 'success'));
                 } catch (err) {
                     message.replaceChildren(notice(err.message, 'error'));
                 }
             });
-            return card('pilot', 'Pilot test', 'For the deployment week. Switch it on to start, off to stop. Changes apply when you save.',
+            return card('pilot', 'Field test', 'For the deployment week. Switch it on to start, off to stop. Changes apply when you save.',
                 settingRow('pilot.on'),
                 el('div', { class: 'pilot-delete' }, el('p', {}, count), wipe, message));
+        }
+
+        function backupSection() {
+            const message = el('div');
+            const saved = el('div', { class: 'backup-saved' });
+            const download = el('button', { type: 'button', class: 'btn small' }, 'Download backup');
+            const restore = el('button', { type: 'button', class: 'btn small danger' }, 'Restore from a backup file...');
+            const picker = el('input', { type: 'file', accept: '.zip,application/zip', 'aria-label': 'Backup file' });
+            picker.hidden = true;
+
+            const kb = (bytes) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+
+            async function showSaved() {
+                try {
+                    const list = await Api.get('/api/admin/backup');
+                    if (list.length === 0) {
+                        saved.replaceChildren(el('p', { class: 'soft' }, 'No backup is saved on the server yet.'));
+                        return;
+                    }
+                    saved.replaceChildren(el('p', { class: 'soft' }, 'Saved on the server (a copy is made every night at 3:30, the last 7 are kept):'),
+                        ...list.slice(0, 8).map((b) => {
+                            const get = el('button', { type: 'button', class: 'btn small quiet' }, 'Download');
+                            get.addEventListener('click', () => Api.download('/api/admin/backup/files/' + b.name, b.name)
+                                .catch((err) => message.replaceChildren(notice(err.message, 'error'))));
+                            const kind = b.name.startsWith('before-restore') ? ' (made automatically before a restore)' : '';
+                            return el('p', {}, new Date(b.created).toLocaleString() + ' - ' + kb(b.bytes) + kind + ' ', get);
+                        }));
+                } catch (err) {
+                    saved.replaceChildren(notice(err.message, 'error'));
+                }
+            }
+
+            download.addEventListener('click', async () => {
+                message.replaceChildren();
+                download.disabled = true;
+                try {
+                    await Api.download('/api/admin/backup/download', 'parking-backup.zip');
+                    message.replaceChildren(notice('Backup downloaded. Keep it somewhere safe, it holds personal data.', 'success'));
+                    showSaved();
+                } catch (err) {
+                    message.replaceChildren(notice(err.message, 'error'));
+                } finally {
+                    download.disabled = false;
+                }
+            });
+
+            restore.addEventListener('click', () => { message.replaceChildren(); picker.value = ''; picker.click(); });
+            const NAMES = [['users', 'Accounts'], ['vehicles', 'Vehicles'], ['reservations', 'Reservations'],
+                ['access_logs', 'Visit records'], ['denied_attempts', 'Denied attempts'], ['pilot_scans', 'Field test scans'],
+                ['audit_log', 'Audit log entries']];
+            const post = (path, file) => fetch(path, {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + Api.getToken(), 'Content-Type': 'application/zip' },
+                body: file
+            });
+            async function failure(response) {
+                const data = await response.json().catch(() => null);
+                return new Error((data && data.message) || 'The request failed (' + response.status + '). Nothing was changed.');
+            }
+
+            /* The pop-up: what the file holds, what the system holds now, and a typed confirmation. */
+            function confirmRestore(file, info) {
+                return new Promise((resolve) => {
+                    const cancel = el('button', { type: 'button', class: 'btn' }, 'Cancel');
+                    const go = el('button', { type: 'button', class: 'btn danger' }, 'Replace everything with this backup');
+                    const typed = el('input', { type: 'text', placeholder: 'RESTORE', 'aria-label': 'Type RESTORE to confirm', autocomplete: 'off' });
+                    go.disabled = true;
+                    const body = [el('h2', {}, info.ok ? 'Restore this backup?' : 'This file cannot be restored')];
+                    if (!info.ok) {
+                        body.push(el('p', {}, info.problem));
+                    } else {
+                        body.push(
+                            el('p', {}, el('b', {}, file.name), ' was made on ' + new Date(info.created).toLocaleString() + '.'),
+                            el('p', {}, el('b', {}, 'This REPLACES everything now in the system. Nothing is merged: '),
+                                'the current data is deleted and the data in the backup takes its place. Anything created after the backup was made will be gone.'),
+                            table(['Data', 'In the backup', 'In the system now'],
+                                NAMES.filter(([k]) => k in info.backup || k in info.current).map(([k, name]) => {
+                                    const was = info.backup[k] || 0;
+                                    const now = info.current[k] || 0;
+                                    return [name, String(was), now > was ? now + '  (' + (now - was) + ' will be lost)' : String(now)];
+                                }), ''),
+                            el('p', { class: 'soft' }, 'A safety copy of the current data is saved first. All photos are replaced too.'),
+                            el('label', {}, 'Type RESTORE to confirm ', typed));
+                    }
+                    const box = el('dialog', { class: 'notes-dialog', 'aria-label': 'Restore a backup' }, ...body,
+                        el('div', { class: 'notes-actions' }, cancel, ...(info.ok ? [go] : [])));
+                    const finish = (value) => { box.close(); box.remove(); resolve(value); };
+                    typed.addEventListener('input', () => { go.disabled = typed.value.trim() !== 'RESTORE'; });
+                    cancel.addEventListener('click', () => finish(false));
+                    go.addEventListener('click', () => finish(true));
+                    box.addEventListener('cancel', () => { box.remove(); resolve(false); });
+                    document.body.append(box);
+                    box.showModal();
+                });
+            }
+
+            picker.addEventListener('change', async () => {
+                const file = picker.files && picker.files[0];
+                if (!file) return;
+                message.replaceChildren(notice('Reading the backup file...', 'info'));
+                restore.disabled = true;
+                download.disabled = true;
+                try {
+                    const look = await post('/api/admin/backup/inspect', file);
+                    if (!look.ok) throw await failure(look);
+                    const info = await look.json();
+                    message.replaceChildren();
+                    if (!(await confirmRestore(file, info)) || !info.ok) {
+                        restore.disabled = false;
+                        download.disabled = false;
+                        return;
+                    }
+                    message.replaceChildren(notice('Restoring... do not close this page.', 'info'));
+                    const response = await post('/api/admin/backup/restore?confirm=RESTORE', file);
+                    if (!response.ok) throw await failure(response);
+                    message.replaceChildren(notice('Restore finished. The page reloads in a moment, then sign in again.', 'success'));
+                    Api.clearToken();
+                    setTimeout(() => window.location.reload(), 3000);
+                } catch (err) {
+                    message.replaceChildren(notice(err.message, 'error'));
+                    restore.disabled = false;
+                    download.disabled = false;
+                }
+            });
+
+            showSaved();
+            return card('backup', 'Backup and restore',
+                'One file with everything: accounts, vehicles, reservations, logs, settings, field test scans and all photos. Download one at the end of each day.',
+                el('div', { class: 'pilot-delete' }, el('div', { class: 'row-actions' }, download, restore), picker, message, saved));
         }
 
         function gateSection() {
@@ -260,11 +389,12 @@
                 { id: 'penalties', title: 'Penalties', node: card('penalties', 'Penalties', 'What happens when someone does not show up or stays too long.',
                     ...['penalty.no-show-ban-threshold', 'penalty.overstay-suspension-days'].map(settingRow)) },
                 { id: 'gate', title: 'Gate and devices', node: gateSection() },
-                { id: 'pilot', title: 'Pilot test', node: pilotSection() },
+                { id: 'pilot', title: 'Field test', node: pilotSection() },
                 { id: 'cards', title: 'Registration cards', node: card('cards', 'Registration cards', 'The registration card a student uploads with their vehicle.',
                     ...['cards.required', 'cards.max-mb'].map(settingRow)) },
                 { id: 'retention', title: 'Data retention', node: card('retention', 'Data retention', 'How long records are kept. Records older than this are deleted every night at 3:00. Shortening a period deletes the older records for good, so you will be asked to confirm.',
                     ...['retention.logs-days', 'retention.audit-days', 'retention.rejected-cards-days', 'retention.penalties-days'].map(settingRow)) },
+                { id: 'backup', title: 'Backup and restore', node: backupSection() },
                 { id: 'staff', title: 'Staff accounts', node: embedded('staff', 'Staff accounts', 'Parking managers and the people who sign in to run the gate.', Pages.staffAccounts) },
             ];
             list.forEach((s) => sections.push(s));

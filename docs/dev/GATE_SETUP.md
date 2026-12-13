@@ -1,6 +1,6 @@
 # Gate setup, step by step
 
-> **Optional.** The gate currently uses the laptop camera and the USB RFID reader (`tools/gate_desk.py`, see `docs/HARDWARE.md`). This guide is only for the alternative with ESP32-S3 camera boards.
+> **Optional.** The gate currently uses the laptop camera and the USB RFID reader (`tools/gate_desk.py`, see `docs/dev/HARDWARE.md`). This guide is only for the alternative with ESP32-S3 camera boards.
 
 Everything needed to get the ESP32-S3 camera boards, the plate reader and the backend working together. Do the parts in order. The other guides go deeper: `ESP32_SETUP.md` (the board), `PYTHON_SETUP.md` (Python and the OCR libraries) and `HARDWARE.md` (the device API and the wiring table).
 

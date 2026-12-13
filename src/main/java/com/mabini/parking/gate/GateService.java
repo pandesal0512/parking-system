@@ -168,6 +168,13 @@ public class GateService {
      */
     @Transactional
     public GateResult verifyDevice(String rawPlate, String rawTag, Direction direction, String photoBase64) {
+        return verifyDevice(rawPlate, rawTag, direction, photoBase64, false);
+    }
+
+    /** bothLanes: the photo shows IN | OUT side by side, so it is cropped to the lane the server decided on. */
+    @Transactional
+    public GateResult verifyDevice(String rawPlate, String rawTag, Direction direction, String photoBase64,
+                                   boolean bothLanes) {
         String plate = Identifiers.normalize(rawPlate);
         String tag = Identifiers.normalizeTag(rawTag);
         if (plate.isEmpty() && tag.isEmpty()) {
@@ -175,7 +182,7 @@ public class GateService {
         }
         LocalDateTime now = LocalDateTime.now(clock);
         if (pilot.isActive()) {
-            return pilot.record(plate, tag, direction, photoBase64, now);   // pilot test: everything is let through and recorded
+            return pilot.record(plate, tag, direction, photoBase64, now, bothLanes);   // pilot test: everything is let through and recorded
         }
         String file = snapshots.save(photoBase64);
         photo.set(file);
@@ -185,6 +192,8 @@ public class GateService {
             boolean recorded = !"COOLDOWN".equals(result.reason()) && !"NO_ENTRY_RECORD".equals(result.reason());
             if (file != null && !recorded) {
                 snapshots.delete(file);   // nothing was written for this read, so the photo is not kept
+            } else if (file != null && bothLanes) {
+                snapshots.keepLane(file, result.direction());   // no direction (a denied card) keeps both lanes
             }
             return result;
         } finally {

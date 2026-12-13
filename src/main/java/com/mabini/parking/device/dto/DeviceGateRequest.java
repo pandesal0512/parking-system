@@ -29,5 +29,9 @@ public record DeviceGateRequest(
 
         /** A photo from the gate camera: a JPEG as base64 (up to about 400 KB). Optional. */
         @Size(max = 600_000, message = "The photo is too big.")
-        String photo) {
+        String photo,
+
+        /** BOTH when the photo holds the IN lane on the left and the OUT lane on the right (RFID taps). Optional. */
+        @Size(max = 10, message = "Photo layout is too long.")
+        String photoLayout) {
 }

@@ -114,7 +114,7 @@ Then run the app again: the tables are rebuilt and the demo data is loaded.
    `parking_db`, **Export to Self-Contained File**, save e.g. `demo-clean.sql`.
 4. To reset before the presentation: **Server > Data Import**, choose **Import from Self-Contained File**, pick
    `demo-clean.sql`, **Target schema: parking_db**, Start Import. (Stop the app first.)
-5. The gate hardware connects to the server computer's address on the same Wi-Fi. See `docs/HARDWARE.md`.
+5. The gate hardware connects to the server computer's address on the same Wi-Fi. See `docs/dev/HARDWARE.md`.
 
 For the presentation, everything runs on the server computer. No internet is needed, so keep the project, the
 MySQL service and the backup file on the laptop in advance.

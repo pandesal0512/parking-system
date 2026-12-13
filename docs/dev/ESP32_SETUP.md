@@ -1,6 +1,6 @@
 # ESP32-S3 gate board setup (Arduino IDE, Windows)
 
-> **Optional.** The gate currently uses the laptop camera and the USB RFID reader (`tools/gate_desk.py`, see `docs/HARDWARE.md`). This guide is only for the alternative with ESP32-S3 camera boards.
+> **Optional.** The gate currently uses the laptop camera and the USB RFID reader (`tools/gate_desk.py`, see `docs/dev/HARDWARE.md`). This guide is only for the alternative with ESP32-S3 camera boards.
 
 This guide sets up the ESP32-S3 camera board that reads the RFID tag, photographs the plate and opens the barrier.
 It covers installing the Arduino IDE (the tool that flashes the board), the board package and libraries, the sketch
@@ -78,7 +78,7 @@ name to match its folder name, so keep the folder and file names as they are.
 | `LAPTOP_HOST` | The gate laptop's IPv4 address, for example `192.168.1.20`. Run `ipconfig` on the laptop to find it. Never use `localhost`. |
 | `LAPTOP_PORT` | `8090`, or the `--port` you gave `plate_gate.py` |
 | `READER_TOKEN` | The same text as the `READER_TOKEN` environment variable on the laptop, or `""` if you do not use one |
-| `RFID_*` | The GPIO pins of the RC522 (see the wiring table in `docs/HARDWARE.md`) |
+| `RFID_*` | The GPIO pins of the RC522 (see the wiring table in `docs/dev/HARDWARE.md`) |
 | `SERVO_PIN` | The GPIO pin of the servo signal wire (entrance board) |
 | `LED_GREEN`, `LED_RED` | The GPIO pins of the LEDs |
 | `BUZZER` | The GPIO pin of the buzzer, or `-1` if there isn't one |

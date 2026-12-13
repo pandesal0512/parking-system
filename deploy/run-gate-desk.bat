@@ -13,7 +13,7 @@ set "SERVER=http://192.168.0.151:8080"
 REM Must be the same as DEVICE_API_KEY on the server computer.
 set "DEVICE_API_KEY=GateKey2026Mabini"
 REM How this computer runs Python 3.12: "py -3.12", or the full path to python.exe.
-set "PYTHON=py -3.12"
+set "PYTHON=C:\Users\Asus\pyenv\camera\Scripts\python.exe"
 REM Camera numbers (0 is usually the laptop's own camera). Plug the two cameras into separate USB ports.
 set "CAMERA_IN=1"
 set "CAMERA_OUT=2"

@@ -8,10 +8,10 @@
     const isoDay = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 
     Pages.pilot = function (me, root) {
-        root.append(el('h1', {}, 'Pilot test'));
+        root.append(el('h1', {}, 'Field test'));
         root.append(el('p', { class: 'soft intro' },
-            'For the deployment week. While the pilot is ON, the gate accepts every scan, registered or not, and records it here. '
-            + 'Reservations, penalties and the normal visit log are not used. Switch the pilot on or off, or delete its data, in Admin settings > Pilot test.'));
+            'For the deployment week. While the field test is ON, the gate accepts every scan, registered or not, and records it here. '
+            + 'Reservations, penalties and the normal visit log are not used. Switch the field test on or off, or delete its data, in Admin settings > Field test.'));
 
         const banner = el('p', { class: 'pilot-state' });
         const stats = el('div', { class: 'pilot-stats' });
@@ -34,8 +34,8 @@
 
         function drawBanner(status) {
             banner.textContent = status.on
-                ? 'Pilot mode is ON. Every scan is let through and recorded.'
-                : 'Pilot mode is OFF. The gate works normally. The recorded data below is kept until it is deleted in Admin settings.';
+                ? 'Field test is ON. Every scan is let through and recorded.'
+                : 'Field test is OFF. The gate works normally. The recorded data below is kept until it is deleted in Admin settings.';
         }
 
         async function load() {
@@ -50,8 +50,8 @@
                     stat('Scans', sum.scans), stat('Entries', sum.entries), stat('Exits', sum.exits),
                     stat('Registered', sum.registered), stat('Not registered', sum.notRegistered),
                     stat('By camera (plate)', sum.byCamera), stat('By RFID card', sum.byRfid),
-                    stat('Different vehicles', sum.differentVehicles));
-                list.replaceChildren(table(['When', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo'],
+                    stat('Different plates/cards', sum.differentVehicles));
+                list.replaceChildren(table(['When', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo', ''],
                     rows.map((r) => [
                         new Date(r.when).toLocaleString(),
                         r.direction === 'AUTO' ? 'Card (automatic)' : r.direction,
@@ -60,7 +60,8 @@
                         r.registered ? 'Registered' : 'Not registered',
                         r.photo
                             ? el('button', { type: 'button', class: 'btn small quiet', onclick: () => window.GatePhoto.open('Scan photo', r.photo) }, 'Photo')
-                            : 'None'
+                            : 'None',
+                        el('button', { type: 'button', class: 'btn small quiet', onclick: () => fix(r) }, 'Fix')
                     ]),
                     'No scans in this range.'));
             } catch (err) {
@@ -70,18 +71,27 @@
 
         show.addEventListener('click', load);
 
-        csv.addEventListener('click', () => {
-            const cells = (r) => [new Date(r.when).toISOString(), r.direction, r.readBy, r.identifier,
-                r.registered ? 'registered' : 'not registered', r.photo || ''];
-            const lines = [['when', 'direction', 'read_by', 'plate_or_card', 'registered', 'photo'].join(',')]
-                .concat(scans.map((r) => cells(r).map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')));
-            const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-            const a = el('a', { href: url, download: 'pilot-scans-' + from.value + '-to-' + to.value + '.csv' });
-            document.body.append(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        csv.addEventListener('click', async () => {
+            try {
+                await Api.download('/api/pilot/export.csv?from=' + from.value + '&to=' + to.value,
+                    'field-test-scans-' + from.value + '-to-' + to.value + '.csv');
+            } catch (err) {
+                list.prepend(notice(err.message, 'error'));
+            }
         });
+
+        /* Fix a plate or card number the camera or reader got wrong. */
+        async function fix(r) {
+            const what = r.readBy === 'RFID' ? 'card number' : 'plate number';
+            const value = window.prompt('Correct ' + what + ' (it was read as ' + r.identifier + '):', r.identifier);
+            if (value === null || value.trim() === '' || value.trim() === r.identifier) return;
+            try {
+                await Api.put('/api/pilot/scans/' + r.id, { identifier: value.trim() });
+                await load();
+            } catch (err) {
+                list.prepend(notice(err.message, 'error'));
+            }
+        }
 
         Api.get('/api/pilot/status').then(async (status) => {
             drawBanner(status);
