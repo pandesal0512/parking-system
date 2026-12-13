@@ -45,6 +45,8 @@ PAUSE_AFTER_ANSWER = 4.0        # seconds a lane waits after an answer before it
 READ_EVERY_N_FRAMES = 6         # OCR is slow, so a frame is read every few frames, the lanes take turns
 SAME_PLATE_COOLDOWN = 20.0      # a car waiting in front of a camera must not be sent (and logged) again and again
 KEY_M, KEY_Q, KEY_ESC, KEY_1, KEY_2 = ord("m"), ord("q"), 27, ord("1"), ord("2")
+KEY_LANE_IN, KEY_LANE_OUT = ord("i"), ord("o")   # pick a lane with a letter, because 1 and 2 are digits a card number can contain
+KEY_CAMERAS = ord("k")          # switch between one camera and two cameras (not a..f: the RFID reader types those)
 ENTER_KEYS = (13, 10)           # most readers send Enter as CR; some as LF
 
 
@@ -59,18 +61,28 @@ def open_camera(source):
 
 
 def list_cameras():
+    """Tries camera numbers 0-7 and saves one picture of each that works, so you can SEE which number is which."""
     print("Looking for cameras (this takes a few seconds)...")
+    folder = "camera-check"
+    os.makedirs(folder, exist_ok=True)
     found = 0
-    for i in range(6):
+    for i in range(8):
         cam = open_camera(i)
-        ok, frame = cam.read() if cam.isOpened() else (False, None)
+        frame = None
+        if cam.isOpened():
+            for _ in range(8):              # the first frames of a camera are often dark: let it settle
+                ok, frame = cam.read()
         cam.release()
-        if ok:
+        if frame is not None:
             found += 1
-            print(f"  camera {i}: works, picture {frame.shape[1]}x{frame.shape[0]}")
+            path = os.path.join(folder, f"camera-{i}.jpg")
+            cv2.imwrite(path, frame)
+            print(f"  camera {i}: works, picture {frame.shape[1]}x{frame.shape[0]}  ->  look at {os.path.abspath(path)}")
     if not found:
         print("  no camera found. Check the USB cables and close apps that use a camera.")
-    print("Number 0 is usually the laptop's own camera. Use the other numbers for --camera-in and --camera-out.")
+    print("Open the pictures in the camera-check folder to see which number is which camera.")
+    print("Number 0 is usually the laptop's own camera. A picture with the OBS logo is OBS's Virtual Camera: it is not a real camera, do not use it.")
+    print("Then set CAMERA_IN and CAMERA_OUT in run-gate-desk.bat.")
 
 
 def jpeg_base64(image, quality=70):
@@ -92,7 +104,10 @@ def main():
     ap.add_argument("--list-cameras", action="store_true", help="show which camera numbers work, then stop")
     ap.add_argument("--backend", default=os.environ.get("PARKING_BACKEND", "http://localhost:8080"))
     ap.add_argument("--camera-in", default=os.environ.get("CAMERA_IN", "1"), help="camera number (or stream address) of the IN lane")
-    ap.add_argument("--camera-out", default=os.environ.get("CAMERA_OUT", "2"), help="camera number (or stream address) of the OUT lane")
+    ap.add_argument("--camera-out", default=os.environ.get("CAMERA_OUT", "2"), help="camera number (or stream address) of the OUT lane. Use none when there is only ONE camera: it then serves the lane you pick with 1/2")
+    ap.add_argument("--cameras", default=os.environ.get("CAMERAS", "auto"), choices=["auto", "one", "two"],
+                    help="auto = two cameras if the OUT camera is found, otherwise one; one = a single camera for both lanes; "
+                         "two = both are required. Press K in the window to switch while running.")
     ap.add_argument("--device-in", default="gate-entry")
     ap.add_argument("--device-out", default="gate-exit")
     ap.add_argument("--display-url", default=os.environ.get("DISPLAY_URL", ""),
@@ -106,13 +121,27 @@ def main():
     key = os.environ.get("DEVICE_API_KEY", "")
     if not key:
         sys.exit("Set DEVICE_API_KEY first (the same value as on the server).")
-    if str(args.camera_in) == str(args.camera_out):
-        sys.exit("The IN and OUT lane need two different cameras. Run with --list-cameras to see the numbers.")
-
-    cams = {IN: open_camera(args.camera_in), OUT: open_camera(args.camera_out)}
-    for lane, cam in cams.items():
-        if not cam.isOpened():
-            sys.exit(f"The {lane} camera was not found. Run with --list-cameras, and close other apps that use it.")
+    out_source = None if str(args.camera_out).strip().lower() in ("none", "off", "-1", "") else args.camera_out
+    want = "one" if out_source is None else args.cameras
+    cams = {IN: open_camera(args.camera_in)}
+    if not cams[IN].isOpened():
+        sys.exit("The IN camera was not found. Run with --list-cameras, and close other apps that use it.")
+    single = True
+    if want != "one":
+        if str(args.camera_in) == str(out_source):
+            if want == "two":
+                sys.exit("The IN and OUT lane need two different cameras. Run with --list-cameras to see the numbers.")
+            print("CAMERA_IN and CAMERA_OUT are the same camera: one-camera mode.", flush=True)
+        else:
+            second = open_camera(out_source)
+            if second.isOpened():
+                cams[OUT] = second
+                single = False
+            elif want == "two":
+                sys.exit("The OUT camera was not found. Run with --list-cameras, and close other apps that use it.")
+            else:
+                second.release()
+                print("Only one camera found: one-camera mode. Plug in the second one and press K to use two cameras.", flush=True)
     device = {IN: args.device_in, OUT: args.device_out}
     ocr = load_ocr()
 
@@ -157,27 +186,36 @@ def main():
 
     def send_tag(tag):
         # One photo with both lanes side by side: the server decides in or out, so the picture shows both gates (the server then keeps only the lane it chose).
-        both = [small(f) if f is not None else np.zeros((PHOTO_H, PHOTO_W, 3), np.uint8) for f in (frames[IN], frames[OUT])]
-        photo = jpeg_base64(np.hstack(both))
-        ans = ask_backend(args.backend, key, build_gate_payload(device[IN], None, "", tag, photo, "BOTH"))
+        if single:      # one camera only: its picture is the photo, nothing to crop
+            photo = jpeg_base64(small(frames[IN])) if frames[IN] is not None else None
+            layout = None
+        else:
+            both = [small(f) if f is not None else np.zeros((PHOTO_H, PHOTO_W, 3), np.uint8) for f in (frames[IN], frames[OUT])]
+            photo = jpeg_base64(np.hstack(both))
+            layout = "BOTH"
+        ans = ask_backend(args.backend, key, build_gate_payload(device[IN], None, "", tag, photo, layout))
         lane = ans.get("direction") if ans.get("direction") in (IN, OUT) else picked
         show(lane, ans, ans.get("identifier") or tag)
         paused_until[lane] = time.time() + PAUSE_AFTER_ANSWER
 
-    print("Gate desk. 1/2 = pick lane, M = switch the lane's mode, Q = quit.", flush=True)
+    if single:
+        print("ONE camera: it serves the lane you pick (I = IN, O = OUT). Plates read are sent with that lane's direction.", flush=True)
+    print("Gate desk. I/O = pick lane (1/2 too, unless a lane is in RFID mode), M = switch the lane's mode, K = one/two cameras, Q = quit.", flush=True)
     screen_hint(picked)
     while True:
         for lane, cam in cams.items():
             ok, frame = cam.read()
             if ok:
                 frames[lane] = frame
+        if single:
+            frames[OUT] = frames[IN]        # the one camera is used for whichever lane is picked
         frame_no += 1
         now = time.time()
 
         # OCR is the slow part, so the two lanes take turns (a lane in RFID mode is skipped).
         if frame_no % READ_EVERY_N_FRAMES == 0:
             turn += 1
-            lane = IN if turn % 2 else OUT
+            lane = picked if single else (IN if turn % 2 else OUT)
             if mode[lane] == CAMERA and frames[lane] is not None and now >= paused_until[lane]:
                 plate = pick_plate(ocr(frames[lane]))
                 seen, count = plate_seen[lane]
@@ -193,10 +231,11 @@ def main():
 
         views = []
         for lane in (IN, OUT):
-            view = cv2.resize(frames[lane], (LANE_W, LANE_H)) if frames[lane] is not None else np.zeros((LANE_H, LANE_W, 3), np.uint8)
+            shown_frame = None if (single and lane != picked) else frames[lane]
+            view = cv2.resize(shown_frame, (LANE_W, LANE_H)) if shown_frame is not None else np.zeros((LANE_H, LANE_W, 3), np.uint8)
             mark = ">" if lane == picked else " "
-            put(view, f"{mark} {lane} LANE   MODE: {mode[lane]}", 26, (255, 255, 0), 0.7)
-            put(view, HINTS[mode[lane]], 54, (210, 210, 210))
+            put(view, f"{mark} {lane} LANE   MODE: {mode[lane]}   {'1 CAM' if single else '2 CAM'}", 26, (255, 255, 0), 0.7)
+            put(view, ("One camera: press " + ("I" if lane == IN else "O") + " to use it here") if (single and lane != picked) else HINTS[mode[lane]], 54, (210, 210, 210))
             put(view, answers[lane][0][:60], LANE_H - 14, answers[lane][1])
             views.append(view)
         cv2.imshow("Gate desk", np.hstack(views))
@@ -204,12 +243,28 @@ def main():
         k = cv2.waitKey(1) & 0xFF
         if k in (KEY_Q, KEY_ESC):
             break
-        if k == KEY_1:
-            picked = IN
+        lane_keys = {KEY_LANE_IN: IN, KEY_LANE_OUT: OUT}
+        if RFID not in mode.values():          # while a lane waits for a card, 1 and 2 belong to the card number
+            lane_keys.update({KEY_1: IN, KEY_2: OUT})
+        if k in lane_keys:
+            picked = lane_keys[k]
             screen_hint(picked)
-        elif k == KEY_2:
-            picked = OUT
-            screen_hint(picked)
+        elif k == KEY_CAMERAS:
+            if single:
+                second = open_camera(out_source) if out_source is not None and str(out_source) != str(args.camera_in) else None
+                if second is not None and second.isOpened():
+                    cams[OUT] = second
+                    frames[OUT] = None
+                    single = False
+                    print("Two cameras: IN and OUT lanes each have their own camera.", flush=True)
+                else:
+                    if second is not None:
+                        second.release()
+                    answers[picked] = ("Second camera not found (check CAMERA_OUT)", (80, 80, 255))
+            else:
+                cams.pop(OUT).release()
+                single = True
+                print("One camera: it serves the lane you pick.", flush=True)
         elif k == KEY_M:
             mode[picked] = RFID if mode[picked] == CAMERA else CAMERA
             tag_typed = ""

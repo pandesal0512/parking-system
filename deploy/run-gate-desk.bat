@@ -16,7 +16,7 @@ REM How this computer runs Python 3.12: "py -3.12", or the full path to python.e
 set "PYTHON=C:\Users\Asus\pyenv\camera\Scripts\python.exe"
 REM Camera numbers (0 is usually the laptop's own camera). Plug the two cameras into separate USB ports.
 set "CAMERA_IN=1"
-set "CAMERA_OUT=2"
+set "CAMERA_OUT=0"
 REM Starting mode of both lanes: CAMERA or RFID. Switch a lane any time with 1/2 and M in the window.
 set "MODE=CAMERA"
 REM Address of the TFT screen board on your router (it needs a fixed address there). Leave empty when there is no screen yet.

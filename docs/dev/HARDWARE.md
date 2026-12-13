@@ -9,7 +9,7 @@ decides anything.
    IN camera        OUT camera        USB RFID reader (types the card number + Enter)
         │ plate          │ plate                 │
         ▼                ▼                       ▼
-   tools/gate_desk.py (one window, IN | OUT side by side; 1/2 = pick lane, M = switch the lane's mode)
+   tools/gate_desk.py (one window, IN | OUT side by side; I/O = pick lane (1/2 also, unless a lane is in RFID mode), M = switch the lane's mode, K = one/two cameras)
         │ plate read: the lane decides IN or OUT         │ card tap: no direction, the server decides
         │ POST /api/device/gate  {plate or rfidTag, direction (plates only), photo}
         ▼
@@ -24,6 +24,11 @@ The manual **Gate** page in the web app stays as the fallback. It uses exactly t
 **Cameras.** Plug each camera into its **own USB port on the laptop** (not through a hub, cables 5 m or shorter). Run
 `py -3.12 tools\gate_desk.py --list-cameras` to see the camera numbers (0 is usually the laptop's own camera), then put the
 numbers in `CAMERA_IN` and `CAMERA_OUT` in `deploy\run-gate-desk.bat`. Each camera runs at 640x480, which is enough for a plate close up.
+
+**One camera or two (automatic).** The desk detects what is plugged in. By default (`CAMERAS=auto`) it opens the IN camera and tries the OUT camera. If the OUT camera is found it runs in **two-camera mode**; if not, it runs in **one-camera mode** and says so. In one-camera mode the single camera serves the lane you pick with the I and O keys (I = IN, O = OUT), a plate it reads is sent with that lane's direction, and a card tap saves the camera's picture as it is. The window title of each lane shows `1 CAM` or `2 CAM`.
+- Press **K** in the window to switch while it runs: from one camera to two (it tries to open the OUT camera, so plug it in first), or from two to one.
+- To force a mode, set `CAMERAS=one` (single camera, never looks for a second), `CAMERAS=two` (both cameras required, refuses to start without them) or `CAMERAS=auto` in `deploy\run-gate-desk.bat`.
+- `CAMERA_OUT=none` also means one camera. Keep the real OUT number in `CAMERA_OUT` so the desk can find the second camera later.
 
 **Photos.** Every send carries a photo so that Gate activity has a picture for each entry, exit and refusal. A plate read
 saves that lane's picture. A card tap is sent with both cameras side by side (the desk cannot know the lane before the server decides); the server then keeps only the IN or OUT half. A card that is refused before a direction is known (for example an unknown card) keeps both halves. Photos are only visible to the parking manager and the super admin (Gate activity > Photos), and are deleted
@@ -225,3 +230,7 @@ light, so the plate fills a good part of the picture.
 - Plain HTTP on a private Wi-Fi is fine for this miniature model. Do not expose the backend or the reader to the internet.
 - RFID tags can be copied. That is why the plate must match too.
 - A device key can only call `/api/device/**`. It cannot read users, change capacity or see the dashboard.
+
+## RFID reader and the keyboard (important)
+The USB card reader works like a keyboard: it types the card number and presses Enter into the **focused gate-desk window**. So: keep the window in front, set the lane to **RFID** mode with **M** (a lane in CAMERA mode ignores typed card numbers), and do not type anything else. A card tap is not "automatic" in CAMERA mode.
+While a lane is in RFID mode the digits 1 and 2 belong to the card number, so pick lanes with **I** and **O**. (Earlier versions used only 1/2, which dropped every 1 and 2 from a card number. Fixed on 2026-12-13.)

@@ -18,6 +18,6 @@ Super admin only. The page is in Admin settings, in the "Backup and restore" car
 * Settings (optional, in application.properties): `app.backup.dir` (default `backups`), `app.backup.nightly` (default true), `app.backup.cron` (default `0 30 3 * * *`).
 * Works with MySQL and H2. It needs no MySQL command line tools.
 
-## Field test CSV and corrections
-* Field test page > **Download CSV** exports every scan in the chosen dates (no 2000-row limit).
+## Field test PDF report and corrections
+* Field test page > **Download PDF** makes a report (summary and every scan in the chosen dates, no 2000-row limit). The print window opens: choose **Save as PDF** as the printer and press Save. Tick *include photos* to add small pictures (first 300 scans).
 * **Fix** on a row corrects a misread plate or card number. "Registered?" is worked out again and the change is written to the audit log (PILOT_SCAN_CORRECTED).

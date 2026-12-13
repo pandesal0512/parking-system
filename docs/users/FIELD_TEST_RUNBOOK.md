@@ -33,8 +33,8 @@ The field test checks that the software and the hardware work together during th
 ## End of the week (super admin)
 1. **Admin settings > Field test**: switch it OFF and save. The gate works normally again.
 2. Read the **Field test** page for the week and check the counts against the issues log.
-3. Press **Download CSV** for the dates of the week (every scan is included, there is no row limit) and keep the file with the report. Download a last backup too.
-4. **Admin settings > Field test > Delete all field test data**, only after the CSV is saved. A warning shows how many scans and photos will be lost and you must type DELETE. This cannot be undone.
+3. Press **Download PDF** for the dates of the week (every scan is included, there is no row limit), choose **Save as PDF** in the print window and keep the file with the report. Download a last backup too.
+4. **Admin settings > Field test > Delete all field test data**, only after the PDF is saved. A warning shows how many scans and photos will be lost and you must type DELETE. This cannot be undone.
 5. Check the **Audit log**: PILOT_STARTED/PILOT_STOPPED (or the setting change), PILOT_SCAN_CORRECTED for each fix, PILOT_DATA_DELETED.
 
 ## Hiding it from the screen

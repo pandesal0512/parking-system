@@ -796,3 +796,21 @@ button.back .icon { margin-right: 0; }
 .photo-frame img { width: 100%; max-height: 70vh; object-fit: contain; background: #000; cursor: zoom-in; }
 .photo-frame.zoomed { overflow: auto; max-height: 75vh; }
 .photo-frame.zoomed img { width: 200%; max-width: none; max-height: none; cursor: zoom-out; }
+
+/* Field test PDF report: only the report is printed, in black on white. */
+#field-test-report { display: none; }
+.pilot-photos { display: inline-flex; align-items: center; gap: 0.3rem; }
+@media print {
+    body.printing-report { background: #fff !important; }
+    body.printing-report > *:not(#field-test-report) { display: none !important; }
+    body.printing-report #field-test-report { display: block; color: #000; background: #fff; font-size: 10pt; }
+    #field-test-report h1 { font-size: 16pt; margin: 0 0 4pt; }
+    #field-test-report h2 { font-size: 12pt; margin: 12pt 0 4pt; }
+    #field-test-report .table-wrap { overflow: visible; }
+    #field-test-report table { width: 100%; border-collapse: collapse; }
+    #field-test-report th, #field-test-report td { border: 1px solid #888; padding: 2pt 5pt; text-align: left; color: #000; background: #fff; }
+    #field-test-report thead { display: table-header-group; }
+    #field-test-report tr { break-inside: avoid; }
+    #field-test-report .report-photo { height: 46pt; width: auto; display: block; }
+    @page { size: A4; margin: 12mm; }
+}
