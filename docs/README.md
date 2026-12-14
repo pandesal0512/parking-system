@@ -15,6 +15,7 @@ Plain language, no programming needed.
 | [dev/DEPLOYMENT.md](dev/DEPLOYMENT.md) | Setting up the server computer, the gate computer and user devices, step by step. |
 | [dev/DATABASE_SETUP.md](dev/DATABASE_SETUP.md) | Installing MySQL and creating the database and user. |
 | [dev/PYTHON_SETUP.md](dev/PYTHON_SETUP.md) | Python 3.12, EasyOCR and the plate reader environment. |
+| [dev/CURRENT_SETUP.md](dev/CURRENT_SETUP.md) | **What is running right now:** the ESP32 camera through the gateway into the gate desk, the settings, start-up order and checks. |
 | [dev/HARDWARE.md](dev/HARDWARE.md) | The gate desk, the device API (`/api/device/gate`, heartbeat), wiring notes. |
 | [dev/SCREEN_BOARD.md](dev/SCREEN_BOARD.md) | The TFT screen board over Wi-Fi, and how to test it without the hardware. |
 | [dev/ESP32_SETUP.md](dev/ESP32_SETUP.md), [dev/GATE_SETUP.md](dev/GATE_SETUP.md) | Optional: the older ESP32 camera board setup. |
