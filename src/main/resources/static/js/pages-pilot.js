@@ -12,7 +12,11 @@
         root.append(el('h1', {}, 'Field test'));
         root.append(el('p', { class: 'soft intro' },
             'For the deployment week. While the field test is ON, the gate accepts every scan, registered or not, and records it here. '
-            + 'Reservations, penalties and the normal visit log are not used. Switch the field test on or off, or delete its data, in Admin settings > Field test.'));
+            + 'Reservations, penalties and the normal visit log are not used. '
+            + (me.role === 'SUPER_ADMIN'
+                ? 'Switch the field test on or off, or delete its data, in Admin settings > Field test.'
+                : 'You can look at the scans and download the PDF report. Only the super admin can change or fix them.')));
+        const canFix = me.role === 'SUPER_ADMIN';
 
         const banner = el('p', { class: 'pilot-state' });
         const stats = el('div', { class: 'pilot-stats' });
@@ -55,7 +59,7 @@
                     stat('Registered', sum.registered), stat('Not registered', sum.notRegistered),
                     stat('By camera (plate)', sum.byCamera), stat('By RFID card', sum.byRfid),
                     stat('Different plates/cards', sum.differentVehicles));
-                list.replaceChildren(table(['When', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo', ''],
+                list.replaceChildren(table(canFix ? ['When', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo', ''] : ['When', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo'],
                     rows.map((r) => [
                         new Date(r.when).toLocaleString(),
                         r.direction === 'AUTO' ? 'Card (automatic)' : r.direction,
@@ -65,7 +69,7 @@
                         r.photo
                             ? el('button', { type: 'button', class: 'btn small quiet', onclick: () => window.GatePhoto.open('Scan photo', r.photo) }, 'Photo')
                             : 'None',
-                        el('button', { type: 'button', class: 'btn small quiet', onclick: () => fix(r) }, 'Fix')
+                        ...(canFix ? [el('button', { type: 'button', class: 'btn small quiet', onclick: () => fix(r) }, 'Fix')] : [])
                     ]),
                     'No scans in this range.'));
             } catch (err) {
@@ -95,6 +99,39 @@
                 when: r[0].replace(/^'/, ''), direction: r[1].replace(/^'/, ''), readBy: r[2], identifier: r[3].replace(/^'/, ''),
                 registered: r[4] === 'registered', photo: r[5]
             }));
+        }
+
+        /* One block per day, each split into AM (before 12:00) and PM, with its own counts. */
+        function daySections(rows, thumbs) {
+            if (!rows.length) return [el('p', {}, 'No scans in this range.')];
+            const days = new Map();
+            rows.forEach((r) => {
+                const day = r.when.slice(0, 10);
+                if (!days.has(day)) days.set(day, { AM: [], PM: [] });
+                days.get(day)[Number(r.when.slice(11, 13)) < 12 ? 'AM' : 'PM'].push(r);
+            });
+            const out = [];
+            [...days.keys()].sort().forEach((day) => {
+                const parts = days.get(day);
+                const total = parts.AM.length + parts.PM.length;
+                const name = new Date(day + 'T12:00:00').toLocaleDateString(undefined,
+                    { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                out.push(el('h2', { class: 'report-day' }, name + ' (' + total + ' scans)'));
+                ['AM', 'PM'].forEach((half) => {
+                    const part = parts[half].slice().sort((x, y) => x.when.localeCompare(y.when));
+                    if (!part.length) return;
+                    const ins = part.filter((r) => r.direction === 'IN').length;
+                    out.push(el('h3', { class: 'report-half' }, (half === 'AM' ? 'Morning (AM)' : 'Afternoon / evening (PM)')
+                        + ': ' + part.length + ' scans, ' + ins + ' entries, ' + (part.length - ins) + ' exits'));
+                    out.push(table(['Time', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo'],
+                        part.map((r) => [r.when.slice(11, 19), r.direction === 'IN' ? 'Entry' : 'Exit',
+                            r.readBy === 'RFID' ? 'RFID card' : 'Camera', r.identifier,
+                            r.registered ? 'Registered' : 'Not registered',
+                            thumbs.has(r.photo) ? el('img', { src: thumbs.get(r.photo), alt: 'Scan photo', class: 'report-photo' }) : (r.photo ? 'Photo stored' : 'None')]),
+                        ''));
+                });
+            });
+            return out;
         }
 
         async function downloadPdf() {
@@ -132,12 +169,8 @@
                             String(count((r) => r.registered)), String(count((r) => !r.registered)),
                             String(count((r) => r.readBy !== 'RFID')), String(count((r) => r.readBy === 'RFID')),
                             String(new Set(rows.map((r) => r.identifier)).size)]], ''),
-                    el('h2', {}, 'All scans'),
-                    table(['When', 'Direction', 'Read by', 'Plate or card', 'Registered?', 'Photo'],
-                        rows.map((r) => [r.when.replace('T', ' '), r.direction, r.readBy === 'RFID' ? 'RFID card' : 'Camera', r.identifier,
-                            r.registered ? 'Registered' : 'Not registered',
-                            thumbs.has(r.photo) ? el('img', { src: thumbs.get(r.photo), alt: 'Scan photo', class: 'report-photo' }) : (r.photo ? 'Photo stored' : 'None')]),
-                        'No scans in this range.'),
+                    el('h2', {}, 'Scans by day'),
+                    ...daySections(rows, thumbs),
                     withPhotos.checked && rows.filter((r) => r.photo).length > MAX_PHOTOS
                         ? el('p', {}, 'Photos are shown for the first ' + MAX_PHOTOS + ' scans only. All photos stay in the system.') : '');
 

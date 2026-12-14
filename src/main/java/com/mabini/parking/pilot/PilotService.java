@@ -61,6 +61,29 @@ public class PilotService {
     @Transactional
     public GateResult record(String plate, String tag, Direction direction, String photoBase64, LocalDateTime now,
                              boolean bothLanes) {
+        return record(plate, tag, direction, photoBase64, now, bothLanes, null);
+    }
+
+    /**
+     * A scan that waited in the gate computer's queue while the network was down. It keeps the time it was really read
+     * and its client id: if the id is already recorded (a retry after a half-finished upload) nothing is added again.
+     */
+    @Transactional
+    public GateResult recordQueued(String plate, String tag, Direction direction, String photoBase64,
+                                   LocalDateTime scannedAt, boolean bothLanes, String clientId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        // A wrong clock on the gate computer must not put a scan in the future.
+        LocalDateTime when = scannedAt == null || scannedAt.isAfter(now.plusMinutes(5)) ? now : scannedAt;
+        if (clientId != null && !clientId.isBlank() && scans.existsByClientId(clientId)) {
+            String identifier = (plate == null || plate.isBlank()) ? (tag == null ? "" : tag.trim()) : plate.trim();
+            return new GateResult(true, "PILOT", "Field test: already recorded", direction, identifier, null, null);
+        }
+        return record(plate, tag, direction, photoBase64, when, bothLanes,
+                clientId == null || clientId.isBlank() ? null : clientId);
+    }
+
+    private GateResult record(String plate, String tag, Direction direction, String photoBase64, LocalDateTime now,
+                              boolean bothLanes, String clientId) {
         boolean byCard = plate == null || plate.isBlank();
         String identifier = byCard ? (tag == null ? "" : tag.trim()) : plate.trim();
 
@@ -82,7 +105,7 @@ public class PilotService {
             snapshots.keepLane(file, actualDirection);
         }
         scans.save(new PilotScan(now, actualDirection.name(), byCard ? "RFID" : "CAMERA",
-                identifier, registered, file));
+                identifier, registered, file).withClientId(clientId));
 
         return new GateResult(true, "PILOT", "Field test: recorded" + (registered ? "" : " (not registered)"),
                 actualDirection, identifier, null, null);

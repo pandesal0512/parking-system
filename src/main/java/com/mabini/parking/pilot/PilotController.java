@@ -15,7 +15,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
-/** The pilot test, for the super admin only. The Pilot test page is the only screen that uses these. */
+/** The field test. Managers and the super admin may read it; only the super admin starts, stops, fixes or deletes. */
 @RestController
 @RequestMapping("/api/pilot")
 public class PilotController {
@@ -29,7 +29,7 @@ public class PilotController {
     }
 
     @GetMapping("/status")
-    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    @PreAuthorize(Roles.STAFF)
     public PilotDtos.Status status() {
         return pilot.status();
     }
@@ -51,7 +51,7 @@ public class PilotController {
     }
 
     @GetMapping("/summary")
-    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    @PreAuthorize(Roles.STAFF)
     public PilotDtos.Summary summary(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -59,7 +59,7 @@ public class PilotController {
     }
 
     @GetMapping("/scans")
-    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    @PreAuthorize(Roles.STAFF)
     public List<PilotDtos.Row> scans(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -68,7 +68,7 @@ public class PilotController {
 
     /** Every scan of the range as a CSV file (the table on the page is limited to 2000 rows, this is not). */
     @GetMapping("/export.csv")
-    @PreAuthorize(Roles.SUPER_ADMIN_ONLY)
+    @PreAuthorize(Roles.STAFF)
     public org.springframework.http.ResponseEntity<byte[]> export(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

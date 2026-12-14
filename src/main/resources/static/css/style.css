@@ -797,6 +797,13 @@ button.back .icon { margin-right: 0; }
 .photo-frame.zoomed { overflow: auto; max-height: 75vh; }
 .photo-frame.zoomed img { width: 200%; max-width: none; max-height: none; cursor: zoom-out; }
 
+/* The strip shown on every staff page while the field test is ON. */
+.field-banner { background: #fff3cd; color: #4a3500; border: 1px solid #e0b100; border-radius: 0.5rem; padding: 0.55rem 0.9rem; margin-bottom: 1rem; font-size: 0.95rem; }
+.field-banner a { color: inherit !important; }
+:root[data-theme="dark"] .field-banner { background: #4a3a00; color: #ffe9a3; border-color: #b58b00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .field-banner { background: #4a3a00; color: #ffe9a3; border-color: #b58b00; } }
+@media print { .field-banner { display: none !important; } }
+
 /* Field test PDF report: only the report is printed, in black on white. */
 #field-test-report { display: none; }
 .pilot-photos { display: inline-flex; align-items: center; gap: 0.3rem; }
@@ -805,6 +812,9 @@ button.back .icon { margin-right: 0; }
     body.printing-report > *:not(#field-test-report) { display: none !important; }
     body.printing-report #field-test-report { display: block; color: #000; background: #fff; font-size: 10pt; }
     #field-test-report h1 { font-size: 16pt; margin: 0 0 4pt; }
+    #field-test-report h3 { font-size: 10.5pt; margin: 8pt 0 3pt; }
+    #field-test-report .report-day { border-bottom: 1.5pt solid #000; padding-bottom: 2pt; }
+    #field-test-report h2, #field-test-report h3 { break-after: avoid; }
     #field-test-report h2 { font-size: 12pt; margin: 12pt 0 4pt; }
     #field-test-report .table-wrap { overflow: visible; }
     #field-test-report table { width: 100%; border-collapse: collapse; }

@@ -70,7 +70,7 @@
         { id: 'people', label: 'All people', group: 'People', icon: 'user', roles: ['SUPER_ADMIN'], render: Pages.people, wide: true },
         { id: 'audit', label: 'Audit log', group: 'People', icon: 'eye', roles: ['SUPER_ADMIN'], render: Pages.auditLog, wide: true },
         { id: 'admin-settings', label: 'Admin settings', group: 'System', icon: 'building', roles: ['SUPER_ADMIN'], render: Pages.adminSettings, wide: true },
-        { id: 'pilot', label: 'Field test', group: 'System', icon: 'list', roles: ['SUPER_ADMIN'], render: Pages.pilot, wide: true },
+        { id: 'pilot', label: 'Field test', group: 'System', icon: 'list', roles: ['PARKING_MANAGER', 'SUPER_ADMIN'], render: Pages.pilot, wide: true },
         { id: 'registration', label: 'My registration', group: 'My account', icon: 'card', roles: ['USER'], render: Pages.vehicle },
         { id: 'reservations', label: 'Reservations', group: 'My account', icon: 'calendar', roles: ['USER'], render: Pages.reservations, wide: true },
         { id: 'logbook', label: 'Log book', group: 'My account', icon: 'list', roles: ['USER'], render: Pages.logbook, wide: true },
@@ -316,8 +316,18 @@
     // there is recorded pilot data, so the data can still be viewed.
     let pilotOn = false;
     let pilotHasData = false;
+    // A strip at the top of every staff page while the field test is ON, so nobody mistakes test scans for real decisions.
+    const fieldBanner = el('div', { class: 'field-banner', role: 'status' },
+        el('b', {}, 'Field test is ON. '),
+        'Every scan is let through and recorded. Nothing is checked against registrations or reservations. ',
+        el('a', { href: '#pilot' }, 'View the scans'));
+    function placeFieldBanner() {
+        if (me && me.role !== 'USER' && pilotOn && !me.mustChangePassword) content.prepend(fieldBanner);
+        else fieldBanner.remove();
+    }
     window.setPilotOn = (on) => {
         pilotOn = !!on;
+        placeFieldBanner();
         buildMenu();
         if (!pilotOn && !pilotHasData && window.location.hash === '#pilot') window.location.hash = '#dashboard';
     };
@@ -460,6 +470,7 @@
         content.classList.toggle('wide', Boolean(page.wide));
         const result = page.render(me, content);
         if (typeof result === 'function') cleanup = result;
+        placeFieldBanner();
         document.title = page.label + ' - Mabini Colleges Parking';
         closeMenus();
     }
@@ -500,8 +511,15 @@
         document.getElementById('avatar').textContent = (me.fullName || me.username || '?').trim().charAt(0).toUpperCase();
         document.getElementById('menu-settings').hidden = me.mustChangePassword;
         buildMenu();
-        if (me.role === 'SUPER_ADMIN') {
-            Api.get('/api/pilot/status').then((s) => { pilotOn = !!s.on; pilotHasData = s.scans > 0; buildMenu(); }).catch(() => {});
+        if (me.role !== 'USER') {
+            const refreshFieldTest = () => Api.get('/api/pilot/status').then((s) => {
+                const changed = pilotOn !== !!s.on || pilotHasData !== s.scans > 0;
+                pilotOn = !!s.on; pilotHasData = s.scans > 0;
+                placeFieldBanner();
+                if (changed) buildMenu();
+            }).catch(() => {});
+            refreshFieldTest();
+            setInterval(refreshFieldTest, 60000);   // another person may switch it on or off
         }
         showPage();
         content.focus();

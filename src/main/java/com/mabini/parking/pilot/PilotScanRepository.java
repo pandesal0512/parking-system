@@ -17,6 +17,8 @@ public interface PilotScanRepository extends JpaRepository<PilotScan, Long> {
     @Query("select p from PilotScan p where p.identifier = :identifier order by p.scannedAt desc, p.id desc")
     List<PilotScan> latestForIdentifier(@Param("identifier") String identifier, Pageable pageable);
 
+    boolean existsByClientId(String clientId);
+
     @Query("select p.photo from PilotScan p where p.photo is not null")
     List<String> allPhotos();
 

@@ -13,6 +13,9 @@ A plate read sends that lane's picture. An RFID tap sends both cameras side by s
 The result is also sent to the TFT screen board over Wi-Fi when --display-url is given (esp32/gate_display_wifi).
 The computer window always shows it. If the board is off, the gate keeps working.
 
+Field test: a yellow strip shows when the field test is ON. If the server cannot be reached during the field test,
+scans are saved in the scan-queue folder and uploaded, with their real time, when the server answers again.
+
 Keys in the Gate desk window:
   1 / 2   pick the IN / OUT lane
   M       switch the picked lane CAMERA / RFID
@@ -34,8 +37,10 @@ import cv2
 import numpy as np
 
 from display_link import WifiDisplay
+from http_camera import HttpStillCamera, is_still_source
 from plate_gate import ask_backend, load_ocr
 from plate_logic import build_gate_payload, normalize_tag, pick_plate
+from scan_queue import DeskWatcher, ScanQueue, fetch_field_test
 
 CAMERA, RFID = "CAMERA", "RFID"
 IN, OUT = "IN", "OUT"
@@ -48,10 +53,13 @@ KEY_M, KEY_Q, KEY_ESC, KEY_1, KEY_2 = ord("m"), ord("q"), 27, ord("1"), ord("2")
 KEY_LANE_IN, KEY_LANE_OUT = ord("i"), ord("o")   # pick a lane with a letter, because 1 and 2 are digits a card number can contain
 KEY_CAMERAS = ord("k")          # switch between one camera and two cameras (not a..f: the RFID reader types those)
 ENTER_KEYS = (13, 10)           # most readers send Enter as CR; some as LF
+STRIP_H = 34                    # the status strip above the two lanes (field test, offline queue)
 
 
 def open_camera(source):
     """On Windows DirectShow opens USB cameras faster and more reliably than the default."""
+    if is_still_source(source):        # still:http://...  one JPEG per request (the ESP32 gateway), see http_camera.py
+        return HttpStillCamera(source, api_key=os.environ.get("CAMERA_KEY", ""), device_id=os.environ.get("CAMERA_ID", ""))
     src = int(source) if str(source).isdigit() else source
     cam = cv2.VideoCapture(src, cv2.CAP_DSHOW) if isinstance(src, int) and sys.platform == "win32" else cv2.VideoCapture(src)
     if cam.isOpened():
@@ -112,6 +120,8 @@ def main():
     ap.add_argument("--device-out", default="gate-exit")
     ap.add_argument("--display-url", default=os.environ.get("DISPLAY_URL", ""),
                     help="address of the TFT screen board, for example http://192.168.0.160 (optional)")
+    ap.add_argument("--queue-dir", default=os.environ.get("QUEUE_DIR", "scan-queue"),
+                    help="folder where scans wait while the server cannot be reached (field test only)")
     ap.add_argument("--mode", default=CAMERA, choices=[CAMERA, RFID], help="starting mode of both lanes")
     args = ap.parse_args()
 
@@ -145,6 +155,14 @@ def main():
     device = {IN: args.device_in, OUT: args.device_out}
     ocr = load_ocr()
 
+    # Field test: know when it is on (banner) and keep scans safe while the server cannot be reached (queue).
+    queue = ScanQueue(args.queue_dir)
+    watcher = DeskWatcher(lambda: fetch_field_test(args.backend, key), queue,
+                          lambda payload: ask_backend(args.backend, key, payload))
+    watcher.start()
+    if queue.count():
+        print(f"{queue.count()} scan(s) from an earlier run are waiting in {args.queue_dir}; they are sent when the server answers.", flush=True)
+
     screen = WifiDisplay(args.display_url, key) if args.display_url else None
     mode = {IN: args.mode, OUT: args.mode}
     picked = IN
@@ -157,7 +175,7 @@ def main():
     frame_no, turn = 0, 0
 
     cv2.namedWindow("Gate desk", cv2.WINDOW_NORMAL)
-    cv2.resizeWindow("Gate desk", LANE_W * 2, LANE_H)
+    cv2.resizeWindow("Gate desk", LANE_W * 2, LANE_H + STRIP_H)
 
     HINTS = {CAMERA: "Point the plate at the camera", RFID: "Tap the RFID card on the reader"}
     idle_at = [None]                    # when the screen goes back to its hint after an answer
@@ -178,9 +196,42 @@ def main():
                         f"{'OPEN' if ok else 'KEEP CLOSED'} {shown}: {ans.get('message', '')}", ok)
         idle_at[0] = (time.time() + PAUSE_AFTER_ANSWER + 4.0, lane)
 
+    def submit(payload):
+        """Asks the server. In the field test a scan that cannot be sent is saved and uploaded later, never lost."""
+        if not (watcher.field_test and watcher.reachable is False):
+            ans = ask_backend(args.backend, key, payload)
+            if ans.get("reason") != "BACKEND_DOWN" or not watcher.field_test:
+                return ans
+        queue.add(payload)
+        return {"allowed": True, "reason": "QUEUED", "direction": payload.get("direction"),
+                "identifier": payload.get("identifier") or payload.get("rfidTag"),
+                "message": f"Saved offline, {queue.count()} waiting to upload"}
+
+    def status_strip():
+        strip = np.zeros((STRIP_H, LANE_W * 2, 3), np.uint8)
+        waiting = queue.count()
+        if watcher.field_test:
+            text = "FIELD TEST ON: scans are only recorded, nothing is checked"
+            if watcher.reachable is False:
+                text += "  |  SERVER NOT REACHABLE, saving scans here"
+            strip[:] = (0, 190, 255)
+            color = (0, 0, 0)
+        elif watcher.reachable is False:
+            text = "SERVER NOT REACHABLE: use the manual gate"
+            strip[:] = (40, 40, 200)
+            color = (255, 255, 255)
+        else:
+            text, color = "", (255, 255, 255)
+            strip[:] = (45, 45, 45)
+        if waiting:
+            text += f"  |  {waiting} scan(s) waiting to upload"
+        if text:
+            cv2.putText(strip, text.strip(" |"), (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
+        return strip
+
     def send_plate(lane, plate):
         photo = jpeg_base64(frames[lane]) if frames[lane] is not None else None
-        ans = ask_backend(args.backend, key, build_gate_payload(device[lane], lane, plate, "", photo))
+        ans = submit(build_gate_payload(device[lane], lane, plate, "", photo))
         show(lane, ans, ans.get("identifier") or plate)
         paused_until[lane] = time.time() + PAUSE_AFTER_ANSWER
 
@@ -193,7 +244,7 @@ def main():
             both = [small(f) if f is not None else np.zeros((PHOTO_H, PHOTO_W, 3), np.uint8) for f in (frames[IN], frames[OUT])]
             photo = jpeg_base64(np.hstack(both))
             layout = "BOTH"
-        ans = ask_backend(args.backend, key, build_gate_payload(device[IN], None, "", tag, photo, layout))
+        ans = submit(build_gate_payload(device[IN], None, "", tag, photo, layout))
         lane = ans.get("direction") if ans.get("direction") in (IN, OUT) else picked
         show(lane, ans, ans.get("identifier") or tag)
         paused_until[lane] = time.time() + PAUSE_AFTER_ANSWER
@@ -207,6 +258,8 @@ def main():
             ok, frame = cam.read()
             if ok:
                 frames[lane] = frame
+            elif getattr(cam, "drop_stale", False):
+                frames[lane] = None
         if single:
             frames[OUT] = frames[IN]        # the one camera is used for whichever lane is picked
         frame_no += 1
@@ -238,7 +291,7 @@ def main():
             put(view, ("One camera: press " + ("I" if lane == IN else "O") + " to use it here") if (single and lane != picked) else HINTS[mode[lane]], 54, (210, 210, 210))
             put(view, answers[lane][0][:60], LANE_H - 14, answers[lane][1])
             views.append(view)
-        cv2.imshow("Gate desk", np.hstack(views))
+        cv2.imshow("Gate desk", np.vstack([status_strip(), np.hstack(views)]))
 
         k = cv2.waitKey(1) & 0xFF
         if k in (KEY_Q, KEY_ESC):
@@ -281,6 +334,9 @@ def main():
         elif RFID in mode.values() and (48 <= k <= 57 or 65 <= k <= 70 or 97 <= k <= 102):
             tag_typed += chr(k).upper()             # the reader types 0-9 and A-F
 
+    watcher.stop()
+    if queue.count():
+        print(f"{queue.count()} scan(s) are still waiting in {args.queue_dir}. They are sent the next time the gate desk runs with the server reachable.", flush=True)
     if screen:
         screen.close()
     for cam in cams.values():

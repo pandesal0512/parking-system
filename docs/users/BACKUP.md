@@ -19,5 +19,5 @@ Super admin only. The page is in Admin settings, in the "Backup and restore" car
 * Works with MySQL and H2. It needs no MySQL command line tools.
 
 ## Field test PDF report and corrections
-* Field test page > **Download PDF** makes a report (summary and every scan in the chosen dates, no 2000-row limit). The print window opens: choose **Save as PDF** as the printer and press Save. Tick *include photos* to add small pictures (first 300 scans).
+* Field test page > **Download PDF** makes a report (summary and every scan in the chosen dates, no 2000-row limit). The print window opens: choose **Save as PDF** as the printer and press Save. Tick *include photos* to add small pictures (first 300 scans). The report is grouped by day, then Morning (AM) and Afternoon/evening (PM), each with its own counts.
 * **Fix** on a row corrects a misread plate or card number. "Registered?" is worked out again and the change is written to the audit log (PILOT_SCAN_CORRECTED).

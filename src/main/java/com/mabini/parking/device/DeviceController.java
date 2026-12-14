@@ -38,8 +38,14 @@ public class DeviceController {
     private final GateService gateService;
     private final DeviceRegistry registry;
     private final Clock clock;
+    private final com.mabini.parking.pilot.PilotService pilot;
 
-    public DeviceController(GateService gateService, DeviceRegistry registry, Clock clock) {
+    public record FieldTestStatus(boolean on) {
+    }
+
+    public DeviceController(GateService gateService, DeviceRegistry registry, Clock clock,
+                            com.mabini.parking.pilot.PilotService pilot) {
+        this.pilot = pilot;
         this.gateService = gateService;
         this.registry = registry;
         this.clock = clock;
@@ -52,6 +58,18 @@ public class DeviceController {
     @PostMapping("/gate")
     public GateResult gate(@Valid @RequestBody DeviceGateRequest request) {
         registry.touch(request.deviceId());
+        if (request.scannedAt() != null || (request.clientScanId() != null && !request.clientScanId().isBlank())) {
+            // A scan from the gate computer's offline queue. It is only meaningful for the field test: a late
+            // allow/deny at a barrier is useless, so outside the field test it is dropped, never decided.
+            String shown = request.identifier() != null && !request.identifier().isBlank()
+                    ? request.identifier() : request.rfidTag();
+            if (!pilot.isActive()) {
+                return new GateResult(false, "FIELD_TEST_OFF", "Field test is off: queued scan dropped.",
+                        request.direction(), shown, null, null);
+            }
+            return pilot.recordQueued(request.identifier(), request.rfidTag(), request.direction(), request.photo(),
+                    request.scannedAt(), "BOTH".equalsIgnoreCase(request.photoLayout()), request.clientScanId());
+        }
         // No staff member is involved, so "recorded by" stays empty: that is how hardware entries are told apart.
         return gateService.verifyDevice(request.identifier(), request.rfidTag(), request.direction(), request.photo(),
                 "BOTH".equalsIgnoreCase(request.photoLayout()));
@@ -65,6 +83,12 @@ public class DeviceController {
     @GetMapping("/allowed-plates")
     public AllowedPlates allowedPlates() {
         return new AllowedPlates(LocalDateTime.now(clock), gateService.allowedPlatesNow());
+    }
+
+    /** Is the field test on? The gate computer shows a banner and queues scans while it is. */
+    @GetMapping("/field-test")
+    public FieldTestStatus fieldTest() {
+        return new FieldTestStatus(pilot.isActive());
     }
 
     /** "I am alive." Send this every 10 seconds or so. */

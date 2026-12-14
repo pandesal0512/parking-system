@@ -36,6 +36,9 @@ public class PilotScan {
     @Column(name = "photo", length = 80)
     private String photo;
 
+    @Column(name = "client_id", length = 40)
+    private String clientId;
+
     protected PilotScan() {
         // for JPA
     }
@@ -48,6 +51,11 @@ public class PilotScan {
         this.identifier = identifier;
         this.registered = registered;
         this.photo = photo;
+    }
+
+    public PilotScan withClientId(String clientId) {
+        this.clientId = clientId;
+        return this;
     }
 
     public Long getId() { return id; }
